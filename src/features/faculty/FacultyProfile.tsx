@@ -116,7 +116,7 @@ export const FacultyProfile: React.FC = () => {
       <div className="flex flex-col items-center justify-center py-20 text-rose-600 space-y-3">
         <AlertCircle className="w-8 h-8" />
         <p className="text-sm font-medium">{error}</p>
-        <Button variant="outline" size="sm" onClick={loadProfile}>
+        <Button variant="outline" size="sm" onClick={() => loadProfile(false)}>
           Retry
         </Button>
       </div>

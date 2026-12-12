@@ -1,10 +1,8 @@
-import { PrismaClient } from '@prisma/client';
+import prisma from './prisma.service';
 import { AppError } from '../middleware/errorHandler';
 import bcrypt from 'bcryptjs';
 
 const BCRYPT_ROUNDS = 10;
-
-const prisma = new PrismaClient();
 
 export async function getDashboardMetrics(hodId: string) {
   // Find department managed by this HOD

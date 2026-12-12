@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { env } from '../config/env';
 import type { ApiError } from '../types';
+import { isDatabaseConnectionError } from '../services/prisma.service';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Centralised error-handling middleware.
@@ -33,15 +34,32 @@ export function errorHandler(
   res: Response,
   _next: NextFunction
 ): void {
+  // Safe handling of infrastructure / database connectivity failures
+  if (isDatabaseConnectionError(err)) {
+    console.error(`[DATABASE UNAVAILABLE] ${req.method} ${req.path} →`, (err as any).message);
+    const body: ApiError = {
+      success: false,
+      message: 'Database service is temporarily unavailable. Please try again in a few moments.',
+    };
+    res.status(503).json(body);
+    return;
+  }
+
   const statusCode = err instanceof AppError ? err.statusCode : 500;
+
+  // Sanitize internal database details so connection strings or hostnames are never sent to clients
+  let message = err.message || 'Internal Server Error';
+  if (message.includes('ep-') || message.includes('.neon.tech') || message.includes('postgresql://')) {
+    message = 'An unexpected database error occurred. Please try again.';
+  }
 
   const body: ApiError = {
     success: false,
-    message: err.message || 'Internal Server Error',
+    message,
   };
 
-  // Include stack trace in development only
-  if (env.isDevelopment) {
+  // Include stack trace in development only (without exposing database passwords)
+  if (env.isDevelopment && statusCode !== 503) {
     body.stack = err.stack;
   }
 

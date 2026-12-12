@@ -16,6 +16,14 @@ export interface HeaderProps {
   onMenuToggle: () => void;
 }
 
+const PROFILE_ROUTES: Partial<Record<UserRole, string>> = {
+  student: '/student/profile',
+  faculty: '/faculty/profile',
+  company: '/company/profile',
+  admin: '/admin/profile',
+  hod: '/hod/profile',
+};
+
 export const Header: React.FC<HeaderProps> = ({ role, avatarUrl, userName, onMenuToggle }) => {
   const navigate = useNavigate();
   const [imgError, setImgError] = React.useState(false);
@@ -39,11 +47,34 @@ export const Header: React.FC<HeaderProps> = ({ role, avatarUrl, userName, onMen
     }
   };
 
+  const profileRoute = PROFILE_ROUTES[role];
+
+  const handleProfileClick = () => {
+    if (profileRoute) {
+      navigate(profileRoute);
+    }
+  };
+
   const initials = userName
     ? userName.trim().split(/\s+/).map((n) => n[0] || '').join('').substring(0, 2).toUpperCase()
     : role.substring(0, 2).toUpperCase();
 
   const resolvedUrl = resolveMediaUrl(avatarUrl);
+
+  const avatarContent =
+    resolvedUrl && !imgError ? (
+      <img
+        src={resolvedUrl}
+        alt={userName || role}
+        className="w-full h-full object-cover"
+        onError={() => setImgError(true)}
+      />
+    ) : (
+      initials
+    );
+
+  const avatarClasses =
+    'w-8 h-8 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center font-semibold text-xs border border-indigo-200 overflow-hidden shadow-2xs';
 
   return (
     <header className="h-16 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between sticky top-0 z-30">
@@ -75,18 +106,19 @@ export const Header: React.FC<HeaderProps> = ({ role, avatarUrl, userName, onMen
         <div className="h-5 w-px bg-slate-200" />
 
         <div className="flex items-center space-x-2">
-          <div className="w-8 h-8 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center font-semibold text-xs border border-indigo-200 overflow-hidden shadow-2xs">
-            {resolvedUrl && !imgError ? (
-              <img
-                src={resolvedUrl}
-                alt={userName || role}
-                className="w-full h-full object-cover"
-                onError={() => setImgError(true)}
-              />
-            ) : (
-              initials
-            )}
-          </div>
+          {profileRoute ? (
+            <button
+              type="button"
+              onClick={handleProfileClick}
+              aria-label="Open profile"
+              title="Open Profile"
+              className={`${avatarClasses} cursor-pointer hover:ring-2 hover:ring-indigo-300 transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500`}
+            >
+              {avatarContent}
+            </button>
+          ) : (
+            <div className={avatarClasses}>{avatarContent}</div>
+          )}
           <Button
             variant="ghost"
             size="sm"

@@ -165,9 +165,9 @@ export function calculateProfileCompletion(profile?: StudentProfileLike | null):
   const fullNameValid = isValidString(p.fullName, 2) && p.fullName?.trim().toLowerCase() !== 'rohan mehta';
   const emailValid = isValidEmail(p.email);
   const phoneValid = isValidPhone(p.phone);
-  const deptValid = isValidString(p.department || p.departmentName, 2);
-  const courseValid = isValidString(p.course || p.degree, 2);
-  const rollValid = isValidStudentId(p.studentId || p.rollNo);
+  const deptValid = isValidString(p.department, 2) || isValidString(p.departmentName, 2);
+  const courseValid = isValidString(p.course, 2) || isValidString(p.degree, 2);
+  const rollValid = isValidStudentId(p.studentId) || isValidStudentId(p.rollNo);
   const skillsValid = isValidSkills(p.skills);
   const rolesValid = isValidRoles(p.preferredRoles);
 
@@ -307,5 +307,97 @@ export function calculateProfileCompletion(profile?: StudentProfileLike | null):
     optionalList,
     completedOptionalCount,
     totalOptionalCount: optionalList.length,
+  };
+}
+
+const LOCAL_STORAGE_KEY_PREFIX = 'interora_student_extended_profile_';
+
+function pickNonEmpty(...values: Array<string | null | undefined>): string | null {
+  for (const val of values) {
+    if (typeof val === 'string' && val.trim().length > 0) {
+      return val.trim();
+    }
+  }
+  return null;
+}
+
+/**
+ * Loads extended student fields stored in localStorage for a given user ID.
+ */
+export function loadStudentExtendedDetails(userId?: string | null): Partial<StudentProfileLike> {
+  if (!userId || typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(`${LOCAL_STORAGE_KEY_PREFIX}${userId}`);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Builds a single consistent StudentProfileLike object from the authenticated
+ * backend user + locally saved extended details so Dashboard, Profile, and
+ * Onboarding always compute the exact same completion score.
+ */
+export function buildStudentProfileLikeFromUser(
+  user: any,
+  extendedOverride?: Partial<StudentProfileLike> | null
+): StudentProfileLike | null {
+  if (!user) return null;
+
+  const extended = extendedOverride ?? loadStudentExtendedDetails(user.id);
+  const sp = user.studentProfile;
+  const rawId = sp?.studentId;
+  const cleanStudentId = rawId && isValidStudentId(rawId) ? rawId : null;
+  const extRollNo = pickNonEmpty(extended.rollNo, extended.studentId);
+  const resolvedRollNo = cleanStudentId || (isValidStudentId(extRollNo) ? extRollNo : null);
+
+  const resolvedDepartment = pickNonEmpty(
+    sp?.department?.name,
+    user.departmentName,
+    extended.department,
+    extended.departmentName
+  );
+
+  const resolvedCourse = pickNonEmpty(sp?.course, extended.degree, extended.course);
+
+  const dbSkills = Array.isArray(sp?.skills) ? sp.skills : null;
+  const resolvedSkills =
+    dbSkills && dbSkills.length > 0
+      ? dbSkills
+      : Array.isArray(extended.skills) && extended.skills.length > 0
+      ? extended.skills
+      : [];
+
+  return {
+    fullName: pickNonEmpty(user.fullName, extended.fullName),
+    email: pickNonEmpty(user.email, extended.email),
+    phone: pickNonEmpty(user.phone, extended.phone),
+    avatarUrl: pickNonEmpty(user.avatarUrl, extended.avatarUrl),
+    department: resolvedDepartment,
+    departmentName: resolvedDepartment,
+    course: resolvedCourse,
+    degree: resolvedCourse,
+    studentId: resolvedRollNo,
+    rollNo: resolvedRollNo,
+    currentSemester: sp?.currentSemester ?? extended.currentSemester ?? null,
+    batchYear: sp?.batchYear ?? extended.batchYear ?? null,
+    batchDivision: sp?.batchDivision ?? extended.batchDivision ?? null,
+    cgpa: sp?.cgpa != null ? String(sp.cgpa) : extended.cgpa ?? null,
+    bio: pickNonEmpty(extended.bio),
+    resumeHeadline: pickNonEmpty(extended.resumeHeadline),
+    resumeUrl: pickNonEmpty(sp?.resumeUrl, extended.resumeUrl),
+    resumeFileName: pickNonEmpty(extended.resumeFileName, sp?.resumeUrl),
+    skills: resolvedSkills,
+    interests: Array.isArray(extended.interests) ? extended.interests : [],
+    preferredRoles: Array.isArray(extended.preferredRoles) ? extended.preferredRoles : [],
+    preferredLocations: Array.isArray(extended.preferredLocations) ? extended.preferredLocations : [],
+    availability: pickNonEmpty(extended.availability),
+    githubUrl: pickNonEmpty(extended.githubUrl),
+    linkedinUrl: pickNonEmpty(extended.linkedinUrl),
+    portfolioUrl: pickNonEmpty(extended.portfolioUrl),
+    projects: Array.isArray(extended.projects) ? extended.projects : [],
+    certifications: Array.isArray(extended.certifications) ? extended.certifications : [],
+    experiences: Array.isArray(extended.experiences) ? extended.experiences : [],
   };
 }

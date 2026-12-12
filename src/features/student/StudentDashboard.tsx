@@ -19,11 +19,9 @@ import {
 } from '@/services/api/backendService';
 import {
   calculateProfileCompletion,
+  buildStudentProfileLikeFromUser,
   type ProfileCompletionSummary,
-  type StudentProfileLike,
 } from '@/utils/profileCompletion';
-
-const LOCAL_STORAGE_KEY_PREFIX = 'interora_student_extended_profile_';
 
 export const StudentDashboard: React.FC = () => {
   const cachedUser = getCachedCurrentUser();
@@ -37,35 +35,7 @@ export const StudentDashboard: React.FC = () => {
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(cachedUser);
   const [completionSummary, setCompletionSummary] = useState<ProfileCompletionSummary>(() => {
     if (cachedUser) {
-      let extendedDetails: Partial<StudentProfileLike> = {};
-      try {
-        const raw = localStorage.getItem(`${LOCAL_STORAGE_KEY_PREFIX}${cachedUser.id}`);
-        if (raw) extendedDetails = JSON.parse(raw);
-      } catch {
-        // Ignore parse errors
-      }
-
-      const sp = cachedUser.studentProfile;
-      const rawId = sp?.studentId;
-      const cleanStudentId = rawId && !/^STU-[0-9a-fA-F]{8}$/i.test(rawId) ? rawId : null;
-
-      const profileObj: StudentProfileLike = {
-        fullName: cachedUser.fullName || null,
-        email: cachedUser.email || null,
-        phone: cachedUser.phone || null,
-        avatarUrl: cachedUser.avatarUrl || null,
-        department: cachedUser.departmentName || null,
-        course: sp?.course || (extendedDetails.degree as string) || null,
-        studentId: cleanStudentId || (extendedDetails.rollNo as string) || null,
-        rollNo: cleanStudentId || (extendedDetails.rollNo as string) || null,
-        currentSemester: sp?.currentSemester || null,
-        batchYear: sp?.batchYear || null,
-        skills: Array.isArray(sp?.skills) ? sp.skills : (extendedDetails.skills as any) || [],
-        resumeUrl: sp?.resumeUrl || null,
-        ...extendedDetails,
-      };
-
-      return calculateProfileCompletion(profileObj);
+      return calculateProfileCompletion(buildStudentProfileLikeFromUser(cachedUser));
     }
     return calculateProfileCompletion(null);
   });
@@ -85,35 +55,7 @@ export const StudentDashboard: React.FC = () => {
           setStudentName(user.fullName.split(' ')[0] || user.fullName);
         }
 
-        let extendedDetails: Partial<StudentProfileLike> = {};
-        try {
-          const raw = localStorage.getItem(`${LOCAL_STORAGE_KEY_PREFIX}${user.id}`);
-          if (raw) extendedDetails = JSON.parse(raw);
-        } catch {
-          // Ignore parse errors
-        }
-
-        const sp = user.studentProfile;
-        const rawId = sp?.studentId;
-        const cleanStudentId = rawId && !/^STU-[0-9a-fA-F]{8}$/i.test(rawId) ? rawId : null;
-
-        const profileObj: StudentProfileLike = {
-          fullName: user.fullName || null,
-          email: user.email || null,
-          phone: user.phone || null,
-          avatarUrl: user.avatarUrl || null,
-          department: user.departmentName || null,
-          course: sp?.course || (extendedDetails.degree as string) || null,
-          studentId: cleanStudentId || (extendedDetails.rollNo as string) || null,
-          rollNo: cleanStudentId || (extendedDetails.rollNo as string) || null,
-          currentSemester: sp?.currentSemester || null,
-          batchYear: sp?.batchYear || null,
-          skills: Array.isArray(sp?.skills) ? sp.skills : (extendedDetails.skills as any) || [],
-          resumeUrl: sp?.resumeUrl || null,
-          ...extendedDetails,
-        };
-
-        const calc = calculateProfileCompletion(profileObj);
+        const calc = calculateProfileCompletion(buildStudentProfileLikeFromUser(user));
         setCompletionSummary(calc);
       }
 

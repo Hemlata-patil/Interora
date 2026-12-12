@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { AppRole, AccountStatus, CompanyStatus, Prisma } from '@prisma/client';
-import prisma from './prisma.service';
+import prisma, { withDbRetry, isDatabaseConnectionError } from './prisma.service';
 import { signToken } from '../utils/jwt';
 import { AppError } from '../middleware/errorHandler';
 import type { UserRole } from '../types';
@@ -55,6 +55,11 @@ export interface SafeUser {
   studentProfile?: {
     studentId: string;
     departmentId: string;
+    department?: {
+      id: string;
+      name: string;
+      code: string;
+    } | null;
     course: string;
     batchYear: string;
     batchDivision: string;
@@ -144,8 +149,16 @@ function toSafeUser(profile: {
 export async function register(payload: RegisterPayload): Promise<AuthResult> {
   const { email, password, fullName, role = 'student' } = payload;
 
-  // 1. Duplicate email check
-  const existing = await prisma.profile.findUnique({ where: { email } });
+  // 1. Duplicate email check (with auto-retry for Neon compute wake-up)
+  let existing;
+  try {
+    existing = await withDbRetry(() => prisma.profile.findUnique({ where: { email } }));
+  } catch (err: any) {
+    if (isDatabaseConnectionError(err)) {
+      throw new AppError(503, 'Database service is temporarily unavailable. Please try again in a few moments.');
+    }
+    throw err;
+  }
   if (existing) {
     throw new AppError(409, 'An account with this email already exists.');
   }
@@ -265,8 +278,16 @@ export async function login(payload: LoginPayload): Promise<AuthResult> {
   // Generic error reused for all failure branches — do NOT vary the message
   const AUTH_ERROR = new AppError(401, 'Invalid email or password.');
 
-  // 1. Find profile by email
-  const profile = await prisma.profile.findUnique({ where: { email } });
+  // 1. Find profile by email (with auto-retry for Neon compute wake-up)
+  let profile;
+  try {
+    profile = await withDbRetry(() => prisma.profile.findUnique({ where: { email } }));
+  } catch (err: any) {
+    if (isDatabaseConnectionError(err)) {
+      throw new AppError(503, 'Database service is temporarily unavailable. Please try again in a few moments.');
+    }
+    throw err;
+  }
   if (!profile) {
     // Run a dummy bcrypt to maintain consistent response time (timing attack prevention)
     await bcrypt.hash(password, BCRYPT_ROUNDS);
@@ -311,75 +332,92 @@ export async function login(payload: LoginPayload): Promise<AuthResult> {
  * Called by GET /api/auth/me after auth middleware has verified the token.
  */
 export async function getCurrentUser(userId: string): Promise<SafeUser> {
-  const profile = await prisma.profile.findUnique({
-    where: { id: userId },
-    select: {
-      id: true,
-      email: true,
-      fullName: true,
-      role: true,
-      accountStatus: true,
-      phone: true,
-      avatarUrl: true,
-      createdAt: true,
-      updatedAt: true,
-      companyProfile: {
+  let profile;
+  try {
+    profile = await withDbRetry(() =>
+      prisma.profile.findUnique({
+        where: { id: userId },
         select: {
           id: true,
-          companyName: true,
-          industryDomain: true,
-          contactPerson: true,
-          officialEmail: true,
+          email: true,
+          fullName: true,
+          role: true,
+          accountStatus: true,
           phone: true,
-          website: true,
-          companyAddress: true,
-          geoLat: true,
-          geoLng: true,
-          geoFenceRadiusM: true,
-          approvalStatus: true,
-          verified: true,
-          approvedAt: true,
-          rejectionReason: true,
-        },
-      },
-      studentProfile: {
-        select: {
-          studentId: true,
-          departmentId: true,
-          course: true,
-          batchYear: true,
-          batchDivision: true,
-          currentSemester: true,
-          cgpa: true,
-          skills: true,
-          resumeUrl: true,
-        },
-      },
-      facultyProfile: {
-        select: {
-          facultyId: true,
-          designation: true,
-          cabinLocation: true,
-          officePhone: true,
-          department: {
+          avatarUrl: true,
+          createdAt: true,
+          updatedAt: true,
+          companyProfile: {
+            select: {
+              id: true,
+              companyName: true,
+              industryDomain: true,
+              contactPerson: true,
+              officialEmail: true,
+              phone: true,
+              website: true,
+              companyAddress: true,
+              geoLat: true,
+              geoLng: true,
+              geoFenceRadiusM: true,
+              approvalStatus: true,
+              verified: true,
+              approvedAt: true,
+              rejectionReason: true,
+            },
+          },
+          studentProfile: {
+            select: {
+              studentId: true,
+              departmentId: true,
+              department: {
+                select: {
+                  id: true,
+                  name: true,
+                  code: true,
+                },
+              },
+              course: true,
+              batchYear: true,
+              batchDivision: true,
+              currentSemester: true,
+              cgpa: true,
+              skills: true,
+              resumeUrl: true,
+            },
+          },
+          facultyProfile: {
+            select: {
+              facultyId: true,
+              designation: true,
+              cabinLocation: true,
+              officePhone: true,
+              department: {
+                select: {
+                  id: true,
+                  name: true,
+                  code: true,
+                },
+              },
+            },
+          },
+          headOfDepartments: {
             select: {
               id: true,
               name: true,
               code: true,
             },
           },
+          // passwordHash intentionally NOT selected
         },
-      },
-      headOfDepartments: {
-        select: {
-          id: true,
-          name: true,
-          code: true,
-        },
-      },
-      // passwordHash intentionally NOT selected
-    },
-  });
+      })
+    );
+  } catch (err: any) {
+    if (isDatabaseConnectionError(err)) {
+      throw new AppError(503, 'Database service is temporarily unavailable. Please try again in a few moments.');
+    }
+    throw err;
+  }
 
   if (!profile) {
     throw new AppError(401, 'Authenticated user not found. Please log in again.');
@@ -398,27 +436,32 @@ export async function getCurrentUser(userId: string): Promise<SafeUser> {
     companyProfile: profile.companyProfile ?? null,
     studentProfile: profile.studentProfile
       ? {
-          studentId: profile.studentProfile.studentId,
-          departmentId: profile.studentProfile.departmentId,
-          course: profile.studentProfile.course,
-          batchYear: profile.studentProfile.batchYear,
-          batchDivision: profile.studentProfile.batchDivision,
-          currentSemester: profile.studentProfile.currentSemester,
-          cgpa: profile.studentProfile.cgpa ? profile.studentProfile.cgpa.toString() : null,
-          skills: profile.studentProfile.skills,
-          resumeUrl: profile.studentProfile.resumeUrl ?? null,
-        }
+        studentId: profile.studentProfile.studentId,
+        departmentId: profile.studentProfile.departmentId,
+        department: profile.studentProfile.department ?? null,
+        course: profile.studentProfile.course,
+        batchYear: profile.studentProfile.batchYear,
+        batchDivision: profile.studentProfile.batchDivision,
+        currentSemester: profile.studentProfile.currentSemester,
+        cgpa: profile.studentProfile.cgpa ? profile.studentProfile.cgpa.toString() : null,
+        skills: profile.studentProfile.skills,
+        resumeUrl: profile.studentProfile.resumeUrl ?? null,
+      }
       : null,
     facultyProfile: profile.facultyProfile
       ? {
-          facultyId: profile.facultyProfile.facultyId,
-          designation: profile.facultyProfile.designation,
-          cabinLocation: profile.facultyProfile.cabinLocation,
-          officePhone: profile.facultyProfile.officePhone,
-          department: profile.facultyProfile.department,
-        }
+        facultyId: profile.facultyProfile.facultyId,
+        designation: profile.facultyProfile.designation,
+        cabinLocation: profile.facultyProfile.cabinLocation,
+        officePhone: profile.facultyProfile.officePhone,
+        department: profile.facultyProfile.department,
+      }
       : null,
-    departmentName: profile.headOfDepartments?.[0]?.name ?? null,
+    departmentName:
+      profile.studentProfile?.department?.name ??
+      profile.facultyProfile?.department?.name ??
+      profile.headOfDepartments?.[0]?.name ??
+      null,
   };
 }
 

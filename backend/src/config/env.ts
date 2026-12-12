@@ -22,9 +22,25 @@ function optionalEnv(key: string, fallback: string): string {
   return process.env[key] ?? fallback;
 }
 
+function normalizeDatabaseUrl(rawUrl: string): string {
+  try {
+    const url = new URL(rawUrl);
+    // Neon serverless Postgres auto-suspends on inactivity; connect_timeout gives it time to wake up
+    if (!url.searchParams.has('connect_timeout')) {
+      url.searchParams.set('connect_timeout', '15');
+    }
+    if (!url.searchParams.has('pool_timeout')) {
+      url.searchParams.set('pool_timeout', '15');
+    }
+    return url.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
 export const env = {
   /** PostgreSQL connection string for the new traditional backend DB */
-  DATABASE_URL: requireEnv('DATABASE_URL'),
+  DATABASE_URL: normalizeDatabaseUrl(requireEnv('DATABASE_URL')),
 
   /** Express server port */
   PORT: parseInt(optionalEnv('PORT', '3001'), 10),

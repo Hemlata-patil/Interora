@@ -38,6 +38,7 @@ import {
 } from '@/services/api/backendService';
 import {
   calculateProfileCompletion,
+  buildStudentProfileLikeFromUser,
   type StudentProfileLike,
 } from '@/utils/profileCompletion';
 
@@ -137,33 +138,28 @@ export const StudentOnboarding: React.FC = () => {
 
           const sp = user.studentProfile;
           const initialDept =
-            sp?.departmentId && deptList.length > 0
-              ? deptList.find((d) => d.id === sp.departmentId)?.name || deptList[0]?.name
-              : user.departmentName || deptList[0]?.name || '';
+            sp?.department?.name ||
+            user.departmentName ||
+            (savedExtended.department as string) ||
+            (sp?.departmentId && deptList.length > 0
+              ? deptList.find((d) => d.id === sp.departmentId)?.name || ''
+              : '') ||
+            '';
 
           const rawId = sp?.studentId;
           const cleanStudentId = rawId && !/^STU-[0-9a-fA-F]{8}$/i.test(rawId) ? rawId : '';
+          const extRollNo = (savedExtended.rollNo as string) || (savedExtended.studentId as string) || '';
+          const resolvedRollNo = cleanStudentId || extRollNo;
+          const semDisplay = sp?.currentSemester
+            ? (/semester|\bsem\b/i.test(String(sp.currentSemester))
+              ? String(sp.currentSemester)
+              : `Semester ${sp.currentSemester}`)
+            : (savedExtended.yearSemester as string) || '';
 
-          const savedObj: StudentProfileLike = {
-            fullName: user.fullName || null,
-            email: user.email || null,
-            phone: user.phone || null,
-            avatarUrl: user.avatarUrl || null,
-            department: initialDept || null,
-            course: sp?.course || (savedExtended.degree as string) || null,
-            degree: sp?.course || (savedExtended.degree as string) || null,
-            studentId: cleanStudentId || (savedExtended.rollNo as string) || null,
-            rollNo: cleanStudentId || (savedExtended.rollNo as string) || null,
-            currentSemester: sp?.currentSemester ? `Semester ${sp.currentSemester}` : null,
-            batchYear: sp?.batchYear ? String(sp.batchYear) : null,
-            batchDivision: sp?.batchDivision || null,
-            skills: Array.isArray(sp?.skills) && sp.skills.length > 0
-              ? sp.skills.map((s) => ({ name: typeof s === 'string' ? s : (s as any).name || String(s) }))
-              : (savedExtended.skills as any) || [],
-            preferredRoles: savedExtended.preferredRoles || [],
-            resumeUrl: sp?.resumeUrl || null,
+          const savedObj = buildStudentProfileLikeFromUser(user, {
             ...savedExtended,
-          };
+            department: initialDept || undefined,
+          });
           setSavedProfile(savedObj);
 
           setFormData({
@@ -171,16 +167,16 @@ export const StudentOnboarding: React.FC = () => {
             email: user.email || '',
             phone: user.phone || '',
             avatarUrl: user.avatarUrl || null,
-            department: initialDept || '',
+            department: initialDept,
             course: sp?.course || (savedExtended.degree as string) || '',
             degree: sp?.course || (savedExtended.degree as string) || '',
-            studentId: cleanStudentId || (savedExtended.rollNo as string) || '',
-            rollNo: cleanStudentId || (savedExtended.rollNo as string) || '',
-            currentSemester: sp?.currentSemester ? `Semester ${sp.currentSemester}` : '',
-            batchYear: sp?.batchYear ? String(sp.batchYear) : '',
-            batchDivision: sp?.batchDivision || '',
+            studentId: resolvedRollNo,
+            rollNo: resolvedRollNo,
+            currentSemester: semDisplay,
+            batchYear: sp?.batchYear ? String(sp.batchYear) : (savedExtended.batchYear as string) || '',
+            batchDivision: sp?.batchDivision || (savedExtended.batchDivision as string) || '',
             institution: (savedExtended.institution as string) || '',
-            cgpa: sp?.cgpa ? String(sp.cgpa) : '',
+            cgpa: sp?.cgpa ? String(sp.cgpa) : (savedExtended.cgpa as string) || '',
             bio: (savedExtended.bio as string) || '',
             resumeHeadline: (savedExtended.resumeHeadline as string) || '',
             skills: Array.isArray(sp?.skills) && sp.skills.length > 0
@@ -217,10 +213,10 @@ export const StudentOnboarding: React.FC = () => {
   const savedCompletion = savedProfile
     ? calculateProfileCompletion(savedProfile)
     : calculateProfileCompletion({
-        fullName: currentUser?.fullName || null,
-        email: currentUser?.email || null,
-        phone: currentUser?.phone || null,
-      });
+      fullName: currentUser?.fullName || null,
+      email: currentUser?.email || null,
+      phone: currentUser?.phone || null,
+    });
 
   // Skill management
   const handleAddSkill = () => {
@@ -367,8 +363,9 @@ export const StudentOnboarding: React.FC = () => {
       const res = await updateStudentProfileBackend({
         fullName: formData.fullName || undefined,
         phone: formData.phone || undefined,
-        course: formData.course || formData.degree || undefined,
+        course: formData.course || formData.degree || '',
         currentSemester: semesterNum,
+        batchYear: formData.batchYear ? String(formData.batchYear) : undefined,
         batchDivision: formData.batchDivision || undefined,
         skills: (formData.skills || []).map((s) => (typeof s === 'string' ? s : s.name)),
         resumeUrl: formData.resumeUrl || undefined,
@@ -387,10 +384,18 @@ export const StudentOnboarding: React.FC = () => {
       }
 
       // 2. Persist Extended Fields under authenticated user's ID
-      if (currentUser?.id) {
+      const targetUserId = res.data?.id || currentUser?.id;
+      if (targetUserId) {
+        const resolvedRoll = formData.rollNo || formData.studentId || '';
         const extendedPayload = {
           institution: formData.institution,
-          degree: formData.degree,
+          department: formData.department,
+          rollNo: resolvedRoll,
+          studentId: resolvedRoll,
+          degree: formData.degree || formData.course || '',
+          batchYear: formData.batchYear,
+          batchDivision: formData.batchDivision,
+          cgpa: formData.cgpa,
           bio: formData.bio,
           resumeHeadline: formData.resumeHeadline,
           interests: formData.interests,
@@ -406,7 +411,7 @@ export const StudentOnboarding: React.FC = () => {
           resumeFileName: formData.resumeFileName,
         };
         localStorage.setItem(
-          `${LOCAL_STORAGE_KEY_PREFIX}${currentUser.id}`,
+          `${LOCAL_STORAGE_KEY_PREFIX}${targetUserId}`,
           JSON.stringify(extendedPayload)
         );
       }
@@ -515,9 +520,8 @@ export const StudentOnboarding: React.FC = () => {
             <div className="hidden sm:flex items-center space-x-2 bg-slate-100 px-3 py-1 rounded-full text-xs">
               <span className="font-medium text-slate-600">Saved Readiness:</span>
               <span
-                className={`font-bold ${
-                  savedCompletion.percentage === 100 ? 'text-emerald-600' : 'text-indigo-600'
-                }`}
+                className={`font-bold ${savedCompletion.percentage === 100 ? 'text-emerald-600' : 'text-indigo-600'
+                  }`}
               >
                 {savedCompletion.percentage}%
               </span>
@@ -571,22 +575,20 @@ export const StudentOnboarding: React.FC = () => {
                   key={s.number}
                   type="button"
                   onClick={() => setCurrentStep(s.number)}
-                  className={`flex flex-col items-center text-center p-2 rounded-lg transition-colors ${
-                    isCurrent
+                  className={`flex flex-col items-center text-center p-2 rounded-lg transition-colors ${isCurrent
                       ? 'bg-indigo-50 border border-indigo-200 text-indigo-700'
                       : isPast
-                      ? 'text-emerald-700 hover:bg-slate-50'
-                      : 'text-slate-400 hover:bg-slate-50'
-                  }`}
+                        ? 'text-emerald-700 hover:bg-slate-50'
+                        : 'text-slate-400 hover:bg-slate-50'
+                    }`}
                 >
                   <div
-                    className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold mb-1 ${
-                      isCurrent
+                    className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold mb-1 ${isCurrent
                         ? 'bg-indigo-600 text-white shadow-xs'
                         : isPast
-                        ? 'bg-emerald-100 text-emerald-700'
-                        : 'bg-slate-100 text-slate-500'
-                    }`}
+                          ? 'bg-emerald-100 text-emerald-700'
+                          : 'bg-slate-100 text-slate-500'
+                      }`}
                   >
                     {isPast ? <Check className="w-4 h-4" /> : <Icon className="w-3.5 h-3.5" />}
                   </div>
@@ -711,10 +713,10 @@ export const StudentOnboarding: React.FC = () => {
                     departments.length > 0
                       ? departments.map((d) => ({ value: d.name, label: `${d.name} (${d.code})` }))
                       : [
-                          { value: 'Computer Science & Engineering', label: 'Computer Science & Engineering (CSE)' },
-                          { value: 'Information Technology', label: 'Information Technology (IT)' },
-                          { value: 'Electronics & Telecommunication', label: 'Electronics & Telecommunication (E&TC)' },
-                        ]
+                        { value: 'Computer Science & Engineering', label: 'Computer Science & Engineering (CSE)' },
+                        { value: 'Information Technology', label: 'Information Technology (IT)' },
+                        { value: 'Electronics & Telecommunication', label: 'Electronics & Telecommunication (E&TC)' },
+                      ]
                   }
                 />
 
@@ -1132,11 +1134,10 @@ export const StudentOnboarding: React.FC = () => {
                 {savedCompletion.requiredCriteria.map((c) => (
                   <div
                     key={c.id}
-                    className={`p-2 rounded-lg border flex items-center justify-between ${
-                      c.isValid
+                    className={`p-2 rounded-lg border flex items-center justify-between ${c.isValid
                         ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-300'
                         : 'bg-rose-950/30 border-rose-500/30 text-rose-300'
-                    }`}
+                      }`}
                   >
                     <div className="flex items-center space-x-2 truncate">
                       {c.isValid ? (

@@ -98,6 +98,7 @@ export const registerStudentBackend = async (
       role: 'student',
       departmentCode: input.department,
       phone: input.phone,
+      course: input.course?.trim() || undefined,
     });
     return { success: true, requiresEmailConfirmation: false };
   } catch (err: any) {
@@ -155,6 +156,12 @@ export const loginUserBackend = async (
     }
     return { success: false, error: 'Authentication failed.' };
   } catch (err: any) {
+    if (err.statusCode === 503 || err.status === 503) {
+      return {
+        success: false,
+        error: err.message || 'Database service is temporarily unavailable. Please try again in a few moments.',
+      };
+    }
     const errorMsg = err.errors
       ? Object.values(err.errors).flat().join(', ')
       : err.message || 'Invalid email or password.';
@@ -174,10 +181,16 @@ export interface AuthUser {
   avatarUrl?: string | null;
   studentProfile?: {
     studentId: string;
+    departmentId?: string;
+    department?: {
+      id: string;
+      name: string;
+      code: string;
+    } | null;
     course: string;
-    batchYear: number;
+    batchYear: number | string;
     batchDivision?: string | null;
-    currentSemester: number;
+    currentSemester: number | string;
     cgpa?: number | string | null;
     skills?: any;
     resumeUrl?: string | null;
@@ -308,8 +321,8 @@ export interface UpdateStudentProfileInput {
   phone?: string | null;
   avatarUrl?: string | null;
   course?: string;
-  currentSemester?: number;
-  batchYear?: number;
+  currentSemester?: number | string;
+  batchYear?: number | string;
   batchDivision?: string | null;
   skills?: any;
   resumeUrl?: string | null;
@@ -447,8 +460,8 @@ export const createInternshipPostingBackend = async (
       input.location?.toLowerCase().includes('remote')
         ? 'remote'
         : input.location?.toLowerCase().includes('on-site') || input.location?.toLowerCase().includes('onsite')
-        ? 'on_site'
-        : 'hybrid'
+          ? 'on_site'
+          : 'hybrid'
     );
     const internshipType = input.internshipType?.toLowerCase().includes('part') ? 'part_time' : 'full_time';
     const status = input.status === 'published' ? 'open' : (input.status || 'open');
@@ -833,17 +846,17 @@ export const fetchInternshipPostingByIdBackend = async (
       responsibilities: item.taskTemplates?.length
         ? item.taskTemplates.map((t: any) => t.title)
         : [
-            'Deliver assigned engineering tickets following repository patterns',
-            'Participate in sprint standups and technical code reviews',
-            'Document work logs and milestones throughout internship',
-          ],
+          'Deliver assigned engineering tickets following repository patterns',
+          'Participate in sprint standups and technical code reviews',
+          'Document work logs and milestones throughout internship',
+        ],
       requirements: item.skills?.length
         ? item.skills.map((s: string) => `Demonstrated competency or familiarity with ${s}`)
         : [
-            'Solid computer science and software development foundations',
-            'Willingness to learn modern framework patterns and best practices',
-            'Effective collaboration and communication skills',
-          ],
+          'Solid computer science and software development foundations',
+          'Willingness to learn modern framework patterns and best practices',
+          'Effective collaboration and communication skills',
+        ],
       learningOutcomes: [
         'Hands-on full-stack development experience in production codebase',
         'Direct mentorship and task guidance from assigned industry mentors',
@@ -2364,7 +2377,7 @@ export const fetchAdminDashboardMetricsBackend = async (
     if (domain && domain !== 'All') params.append('domain', domain);
     if (dataYear && dataYear !== 'All') params.append('dataYear', dataYear);
     if (academicYear && academicYear !== 'All') params.append('academicYear', academicYear);
-    
+
     const queryString = params.toString() ? `?${params.toString()}` : '';
     const res = await apiClient.get<any>(`/admin/metrics${queryString}`);
     const data = res.data?.data || res.data;
