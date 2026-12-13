@@ -1,9 +1,11 @@
 import { Router } from 'express';
 import {
+  getDashboardOverviewController,
   getDashboardController,
   getFacultyController,
   getStudentsController,
   assignFacultyController,
+  bulkAssignFacultyController,
   createFacultyController,
   deactivateFacultyController,
   getInternshipsController,
@@ -15,6 +17,7 @@ const hodRouter = Router();
 
 hodRouter.use(authenticate, requireRole('hod'));
 
+hodRouter.get('/overview', getDashboardOverviewController);
 hodRouter.get('/dashboard', getDashboardController);
 hodRouter.get('/faculty', getFacultyController);
 hodRouter.post('/faculty', createFacultyController);
@@ -23,5 +26,6 @@ hodRouter.get('/students', getStudentsController);
 hodRouter.get('/internships', getInternshipsController);
 hodRouter.get('/progress', getProgressController);
 hodRouter.post('/faculty-assignment', assignFacultyController);
+hodRouter.post('/bulk-faculty-assignment', bulkAssignFacultyController);
 
 export default hodRouter;

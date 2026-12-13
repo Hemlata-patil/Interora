@@ -1,17 +1,21 @@
 import React, { useEffect, useState } from 'react';
-import { apiClient } from '@/services/api/apiClient';
+import { fetchHodInternships, getCachedHodResource } from '@/services/api/hodService';
 
 export const HodInternships: React.FC = () => {
-  const [internships, setInternships] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initialCached = getCachedHodResource<any[]>('internships');
+  const [internships, setInternships] = useState<any[]>(initialCached || []);
+  const [loading, setLoading] = useState(!initialCached);
   const [error, setError] = useState<string | null>(null);
 
   const fetchData = async () => {
     try {
-      const response = await apiClient.get('/hod/internships');
-      setInternships((response.data as any[]) || []);
+      const data = await fetchHodInternships<any[]>();
+      setInternships(data || []);
+      setError(null);
     } catch (err: any) {
-      setError(err.message || 'Failed to fetch internships.');
+      if (internships.length === 0) {
+        setError(err.message || 'Failed to fetch internships.');
+      }
     } finally {
       setLoading(false);
     }
@@ -21,14 +25,20 @@ export const HodInternships: React.FC = () => {
     fetchData();
   }, []);
 
-  if (loading) return <div className="p-8">Loading...</div>;
-  if (error) return <div className="p-8 text-rose-600">{error}</div>;
-
   return (
     <div className="p-8 space-y-6">
       <h1 className="text-2xl font-bold text-slate-900">Internships</h1>
       
-      {internships.length === 0 ? (
+      {loading && internships.length === 0 ? (
+        <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-3 animate-pulse">
+          <div className="h-4 bg-slate-200 rounded w-1/3"></div>
+          <div className="h-10 bg-slate-100 rounded w-full"></div>
+          <div className="h-10 bg-slate-100 rounded w-full"></div>
+          <div className="h-10 bg-slate-100 rounded w-full"></div>
+        </div>
+      ) : error && internships.length === 0 ? (
+        <div className="text-rose-600">{error}</div>
+      ) : internships.length === 0 ? (
         <div className="text-slate-500">No active internships found for students in your department.</div>
       ) : (
         <div className="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden">

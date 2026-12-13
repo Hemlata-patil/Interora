@@ -1,20 +1,24 @@
 import React, { useEffect, useState } from 'react';
-import { apiClient } from '@/services/api/apiClient';
+import { fetchHodProgress, getCachedHodResource } from '@/services/api/hodService';
 
 export const HodProgress: React.FC = () => {
-  const [students, setStudents] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initialCached = getCachedHodResource<any[]>('progress');
+  const [students, setStudents] = useState<any[]>(initialCached || []);
+  const [loading, setLoading] = useState(!initialCached);
   const [error, setError] = useState<string | null>(null);
   
   // State for detailed view modal
   const [selectedStudent, setSelectedStudent] = useState<any | null>(null);
 
-  const fetchData = async () => {
+  const fetchData = async (forceRefresh = false) => {
     try {
-      const response = await apiClient.get('/hod/progress');
-      setStudents((response.data as any[]) || []);
+      const data = await fetchHodProgress<any[]>(forceRefresh);
+      setStudents(data || []);
+      setError(null);
     } catch (err: any) {
-      setError(err.message || 'Failed to fetch student progress.');
+      if (students.length === 0) {
+        setError(err.message || 'Failed to fetch student progress.');
+      }
     } finally {
       setLoading(false);
     }
@@ -26,20 +30,28 @@ export const HodProgress: React.FC = () => {
 
   const calculateProgress = (assignment: any) => {
     if (!assignment) return { overall: 0, tasks: 0, milestones: 0, attendance: 0, hasData: false };
-    
+
+    const stats = assignment.progressStats;
+
     // Tasks Progress
-    const totalTasks = assignment.tasks?.length || 0;
-    const completedTasks = assignment.tasks?.filter((t: any) => t.status === 'approved' || t.status === 'completed').length || 0;
+    const totalTasks = stats ? stats.totalTasks : (assignment.tasks?.length || 0);
+    const completedTasks = stats
+      ? stats.completedTasks
+      : (assignment.tasks?.filter((t: any) => t.status === 'approved' || t.status === 'completed').length || 0);
     const tasksPercent = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
     
     // Milestones Progress
-    const totalMilestones = assignment.milestones?.length || 0;
-    const completedMilestones = assignment.milestones?.filter((m: any) => m.status === 'completed' || m.status === 'verified').length || 0;
+    const totalMilestones = stats ? stats.totalMilestones : (assignment.milestones?.length || 0);
+    const completedMilestones = stats
+      ? stats.completedMilestones
+      : (assignment.milestones?.filter((m: any) => m.status === 'completed' || m.status === 'verified').length || 0);
     const milestonesPercent = totalMilestones > 0 ? Math.round((completedMilestones / totalMilestones) * 100) : 0;
 
     // Attendance Progress
-    const totalAttendance = assignment.attendanceRecords?.length || 0;
-    const presentAttendance = assignment.attendanceRecords?.filter((a: any) => a.status === 'present').length || 0;
+    const totalAttendance = stats ? stats.totalAttendance : (assignment.attendanceRecords?.length || 0);
+    const presentAttendance = stats
+      ? stats.presentAttendance
+      : (assignment.attendanceRecords?.filter((a: any) => a.status === 'present').length || 0);
     const attendancePercent = totalAttendance > 0 ? Math.round((presentAttendance / totalAttendance) * 100) : 0;
 
     // Overall Calculation (averaging available metrics)
@@ -56,14 +68,20 @@ export const HodProgress: React.FC = () => {
     return { overall, tasksPercent, milestonesPercent, attendancePercent, hasData, totalTasks, completedTasks, totalMilestones, completedMilestones, totalAttendance, presentAttendance };
   };
 
-  if (loading) return <div className="p-8">Loading...</div>;
-  if (error) return <div className="p-8 text-rose-600">{error}</div>;
-
   return (
     <div className="p-8 space-y-6">
       <h1 className="text-2xl font-bold text-slate-900">Student Progress</h1>
       
-      {students.length === 0 ? (
+      {loading && students.length === 0 ? (
+        <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-3 animate-pulse">
+          <div className="h-4 bg-slate-200 rounded w-1/3"></div>
+          <div className="h-10 bg-slate-100 rounded w-full"></div>
+          <div className="h-10 bg-slate-100 rounded w-full"></div>
+          <div className="h-10 bg-slate-100 rounded w-full"></div>
+        </div>
+      ) : error && students.length === 0 ? (
+        <div className="text-rose-600">{error}</div>
+      ) : students.length === 0 ? (
         <div className="text-slate-500">No student progress data found in your department.</div>
       ) : (
         <div className="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden">
@@ -140,11 +158,17 @@ export const HodProgress: React.FC = () => {
 
                 const progress = calculateProgress(assignment);
                 
-                const avgScore = assignment.evaluations?.length > 0 
-                  ? (assignment.evaluations.reduce((sum: number, ev: any) => sum + Number(ev.overallRating || 0), 0) / assignment.evaluations.length).toFixed(1)
-                  : null;
+                const avgScore = assignment.progressStats
+                  ? (assignment.progressStats.avgEvaluationRating !== null
+                      ? Number(assignment.progressStats.avgEvaluationRating).toFixed(1)
+                      : null)
+                  : (assignment.evaluations?.length > 0
+                      ? (assignment.evaluations.reduce((sum: number, ev: any) => sum + Number(ev.overallRating || 0), 0) / assignment.evaluations.length).toFixed(1)
+                      : null);
 
-                const workLogsCount = assignment.workLogs?.length || 0;
+                const workLogsCount = assignment.progressStats
+                  ? assignment.progressStats.workLogsCount
+                  : (assignment.workLogs?.length || 0);
 
                 return (
                   <>

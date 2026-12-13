@@ -1,23 +1,40 @@
 import React, { useEffect, useState } from 'react';
-import { apiClient } from '@/services/api/apiClient';
+import {
+  fetchHodFaculty,
+  createHodFaculty,
+  updateHodFacultyStatus,
+  getCachedHodResource,
+} from '@/services/api/hodService';
 
 export const HodFaculty: React.FC = () => {
-  const [faculty, setFaculty] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initialCached = getCachedHodResource<any[]>('faculty');
+  const [faculty, setFaculty] = useState<any[]>(initialCached || []);
+  const [loading, setLoading] = useState(!initialCached);
   const [error, setError] = useState<string | null>(null);
 
   // Form state
   const [showForm, setShowForm] = useState(false);
-  const [formData, setFormData] = useState({ name: '', email: '', designation: '', phone: '' });
+  const [formData, setFormData] = useState({
+    name: '',
+    email: '',
+    designation: '',
+    phone: '',
+    password: '',
+    confirmPassword: '',
+  });
   const [formError, setFormError] = useState<string | null>(null);
+  const [formSuccess, setFormSuccess] = useState<string | null>(null);
   const [formLoading, setFormLoading] = useState(false);
 
-  const fetchFaculty = async () => {
+  const fetchFaculty = async (forceRefresh = false) => {
     try {
-      const response = await apiClient.get('/hod/faculty');
-      setFaculty((response.data as any[]) || []);
+      const data = await fetchHodFaculty<any[]>(forceRefresh);
+      setFaculty(data || []);
+      setError(null);
     } catch (err: any) {
-      setError(err.message || 'Failed to fetch faculty.');
+      if (faculty.length === 0) {
+        setError(err.message || 'Failed to fetch faculty.');
+      }
     } finally {
       setLoading(false);
     }
@@ -30,12 +47,40 @@ export const HodFaculty: React.FC = () => {
   const handleCreateFaculty = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    setFormSuccess(null);
+
+    if (!formData.password || formData.password.length < 8) {
+      setFormError('Initial password must be at least 8 characters long.');
+      return;
+    }
+
+    if (formData.password !== formData.confirmPassword) {
+      setFormError('Passwords do not match. Please re-enter the confirmation password.');
+      return;
+    }
+
     setFormLoading(true);
     try {
-      await apiClient.post('/hod/faculty', formData);
+      await createHodFaculty({
+        name: formData.name.trim(),
+        email: formData.email.trim(),
+        designation: formData.designation.trim() || undefined,
+        phone: formData.phone.trim() || undefined,
+        password: formData.password,
+      });
+
+      setFormSuccess(`Faculty account created successfully for ${formData.name}.`);
       setShowForm(false);
-      setFormData({ name: '', email: '', designation: '', phone: '' });
-      await fetchFaculty();
+      setFormData({
+        name: '',
+        email: '',
+        designation: '',
+        phone: '',
+        password: '',
+        confirmPassword: '',
+      });
+      await fetchFaculty(true);
+      setTimeout(() => setFormSuccess(null), 5000);
     } catch (err: any) {
       setFormError(err.message || 'Failed to create faculty member.');
     } finally {
@@ -46,15 +91,12 @@ export const HodFaculty: React.FC = () => {
   const handleStatusToggle = async (facultyId: string, currentStatus: string) => {
     const newStatus = currentStatus === 'active' ? 'inactive' : 'active';
     try {
-      await apiClient.patch(`/hod/faculty/${facultyId}/status`, { status: newStatus });
-      await fetchFaculty();
+      await updateHodFacultyStatus(facultyId, newStatus);
+      await fetchFaculty(true);
     } catch (err: any) {
       alert(err.message || 'Failed to update status');
     }
   };
-
-  if (loading) return <div className="p-8">Loading...</div>;
-  if (error) return <div className="p-8 text-rose-600">{error}</div>;
 
   return (
     <div className="p-8 space-y-6">
@@ -68,28 +110,39 @@ export const HodFaculty: React.FC = () => {
         </button>
       </div>
 
+      {formSuccess && (
+        <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-sm font-semibold">
+          {formSuccess}
+        </div>
+      )}
+
       {showForm && (
         <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-xs mb-6">
-          <h2 className="text-lg font-bold text-slate-900 mb-4">Add New Faculty Member</h2>
-          {formError && <div className="text-rose-600 mb-4 text-sm">{formError}</div>}
+          <h2 className="text-lg font-bold text-slate-900 mb-1">Add New Faculty Member</h2>
+          <p className="text-xs text-slate-500 mb-4">
+            Create a department faculty account. You can provide the faculty member with these login credentials.
+          </p>
+          {formError && <div className="text-rose-600 mb-4 text-sm font-medium">{formError}</div>}
           <form onSubmit={handleCreateFaculty} className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Full Name</label>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Full Name *</label>
                 <input 
                   type="text" 
                   required 
-                  className="w-full border border-slate-300 rounded-lg p-2 text-sm"
+                  className="w-full border border-slate-300 rounded-lg p-2 text-sm focus:outline-hidden focus:ring-1 focus:ring-indigo-500"
+                  placeholder="e.g. Dr. John Doe"
                   value={formData.name}
                   onChange={(e) => setFormData({...formData, name: e.target.value})}
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Email Address</label>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Email Address *</label>
                 <input 
                   type="email" 
                   required 
-                  className="w-full border border-slate-300 rounded-lg p-2 text-sm"
+                  className="w-full border border-slate-300 rounded-lg p-2 text-sm focus:outline-hidden focus:ring-1 focus:ring-indigo-500"
+                  placeholder="faculty@university.edu"
                   value={formData.email}
                   onChange={(e) => setFormData({...formData, email: e.target.value})}
                 />
@@ -98,8 +151,8 @@ export const HodFaculty: React.FC = () => {
                 <label className="block text-sm font-medium text-slate-700 mb-1">Designation</label>
                 <input 
                   type="text" 
-                  className="w-full border border-slate-300 rounded-lg p-2 text-sm"
-                  placeholder="e.g. Professor"
+                  className="w-full border border-slate-300 rounded-lg p-2 text-sm focus:outline-hidden focus:ring-1 focus:ring-indigo-500"
+                  placeholder="e.g. Associate Professor"
                   value={formData.designation}
                   onChange={(e) => setFormData({...formData, designation: e.target.value})}
                 />
@@ -108,24 +161,70 @@ export const HodFaculty: React.FC = () => {
                 <label className="block text-sm font-medium text-slate-700 mb-1">Phone Number (Optional)</label>
                 <input 
                   type="tel" 
-                  className="w-full border border-slate-300 rounded-lg p-2 text-sm"
+                  className="w-full border border-slate-300 rounded-lg p-2 text-sm focus:outline-hidden focus:ring-1 focus:ring-indigo-500"
+                  placeholder="+1 (555) 000-0000"
                   value={formData.phone}
                   onChange={(e) => setFormData({...formData, phone: e.target.value})}
                 />
               </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Initial Password *</label>
+                <input 
+                  type="password" 
+                  required 
+                  minLength={8}
+                  className="w-full border border-slate-300 rounded-lg p-2 text-sm focus:outline-hidden focus:ring-1 focus:ring-indigo-500"
+                  placeholder="Min. 8 characters"
+                  value={formData.password}
+                  onChange={(e) => setFormData({...formData, password: e.target.value})}
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Confirm Password *</label>
+                <input 
+                  type="password" 
+                  required 
+                  minLength={8}
+                  className="w-full border border-slate-300 rounded-lg p-2 text-sm focus:outline-hidden focus:ring-1 focus:ring-indigo-500"
+                  placeholder="Re-enter password"
+                  value={formData.confirmPassword}
+                  onChange={(e) => setFormData({...formData, confirmPassword: e.target.value})}
+                />
+              </div>
             </div>
-            <button 
-              type="submit" 
-              disabled={formLoading}
-              className="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-indigo-700 disabled:opacity-50"
-            >
-              {formLoading ? 'Creating...' : 'Create Account'}
-            </button>
+            <div className="flex items-center gap-3 pt-2">
+              <button 
+                type="submit" 
+                disabled={formLoading}
+                className="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-indigo-700 disabled:opacity-50 transition"
+              >
+                {formLoading ? 'Creating Account...' : 'Create Faculty Account'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowForm(false);
+                  setFormError(null);
+                }}
+                className="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg text-sm font-semibold hover:bg-slate-50 transition"
+              >
+                Cancel
+              </button>
+            </div>
           </form>
         </div>
       )}
       
-      {faculty.length === 0 ? (
+      {loading && faculty.length === 0 ? (
+        <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-3 animate-pulse">
+          <div className="h-4 bg-slate-200 rounded w-1/3"></div>
+          <div className="h-10 bg-slate-100 rounded w-full"></div>
+          <div className="h-10 bg-slate-100 rounded w-full"></div>
+          <div className="h-10 bg-slate-100 rounded w-full"></div>
+        </div>
+      ) : error && faculty.length === 0 ? (
+        <div className="text-rose-600">{error}</div>
+      ) : faculty.length === 0 ? (
         <div className="text-slate-500">No faculty members found in your department.</div>
       ) : (
         <div className="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden">

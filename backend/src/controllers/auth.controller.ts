@@ -193,3 +193,45 @@ export async function updateMeController(
     next(err);
   }
 }
+
+// ── POST /api/auth/change-password ─────────────────────────────────────────────
+
+export async function changePasswordController(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    if (!req.user) {
+      throw new AppError(401, 'Authentication required.');
+    }
+
+    const { currentPassword, newPassword } = req.body;
+
+    if (!currentPassword || !newPassword) {
+      res.status(400).json({
+        success: false,
+        message: 'Current password and new password are required.',
+      });
+      return;
+    }
+
+    if (typeof newPassword !== 'string' || newPassword.length < 8) {
+      res.status(400).json({
+        success: false,
+        message: 'New password must be at least 8 characters long.',
+      });
+      return;
+    }
+
+    await authService.changePassword(req.user.id, { currentPassword, newPassword });
+
+    res.status(200).json({
+      success: true,
+      message: 'Password changed successfully.',
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+

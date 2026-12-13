@@ -99,7 +99,8 @@ export const updateProfileSchema = z.object({
   batchDivision: z.string().trim().max(10, 'Batch division is too long').optional(),
   skills: z.array(z.string().trim().min(1).max(50)).max(50, 'Too many skills').optional(),
   resumeUrl: z.string().trim().max(1000, 'Resume URL is too long').optional().nullable(),
-  designation: z.string().trim().max(100, 'Designation is too long').optional(),
+  designation: z.string().trim().max(100, 'Designation is too long').optional().nullable(),
+  qualification: z.string().trim().max(150, 'Qualification is too long').optional().nullable(),
   cabinLocation: z.string().trim().max(100, 'Cabin location is too long').optional().nullable(),
   officePhone: z.string().trim().max(30, 'Office phone is too long').optional().nullable(),
   companyName: z.string().trim().max(200, 'Company name is too long').optional(),
@@ -122,7 +123,8 @@ export interface UpdateProfileInput {
   batchDivision?: string;
   skills?: string[];
   resumeUrl?: string | null;
-  designation?: string;
+  designation?: string | null;
+  qualification?: string | null;
   cabinLocation?: string | null;
   officePhone?: string | null;
   companyName?: string;

@@ -179,6 +179,8 @@ export interface AuthUser {
   departmentId?: string | null;
   phone?: string | null;
   avatarUrl?: string | null;
+  designation?: string | null;
+  qualification?: string | null;
   studentProfile?: {
     studentId: string;
     departmentId?: string;
@@ -278,6 +280,9 @@ if (typeof window !== 'undefined') {
         ...current,
         ...(detail.avatarUrl !== undefined ? { avatarUrl: detail.avatarUrl } : {}),
         ...(detail.fullName ? { fullName: detail.fullName } : {}),
+        ...(detail.phone !== undefined ? { phone: detail.phone } : {}),
+        ...(detail.designation !== undefined ? { designation: detail.designation } : {}),
+        ...(detail.qualification !== undefined ? { qualification: detail.qualification } : {}),
       };
       setCachedCurrentUser(updated);
     }
@@ -347,6 +352,11 @@ export const updateStudentProfileBackend = async (
 // 3.2 User Logout (Express Backend)
 export const logoutUserBackend = async (): Promise<{ success: boolean; error?: string }> => {
   invalidateCurrentUserCache();
+  try {
+    sessionStorage.removeItem('interora_hod_cache_v1');
+  } catch {
+    // Ignore
+  }
   try {
     await apiClient.post('/auth/logout');
     return { success: true };

@@ -33,6 +33,8 @@ export interface SafeUser {
   accountStatus: string;
   phone?: string | null;
   avatarUrl?: string | null;
+  designation?: string | null;
+  qualification?: string | null;
   createdAt: Date;
   updatedAt: Date;
   companyProfile?: {
@@ -345,6 +347,8 @@ export async function getCurrentUser(userId: string): Promise<SafeUser> {
           accountStatus: true,
           phone: true,
           avatarUrl: true,
+          designation: true,
+          qualification: true,
           createdAt: true,
           updatedAt: true,
           companyProfile: {
@@ -431,6 +435,8 @@ export async function getCurrentUser(userId: string): Promise<SafeUser> {
     accountStatus: profile.accountStatus,
     phone: profile.phone ?? null,
     avatarUrl: profile.avatarUrl ?? null,
+    designation: profile.designation ?? profile.facultyProfile?.designation ?? null,
+    qualification: profile.qualification ?? null,
     createdAt: profile.createdAt,
     updatedAt: profile.updatedAt,
     companyProfile: profile.companyProfile ?? null,
@@ -495,6 +501,8 @@ export async function updateCurrentUser(
   if (payload.fullName !== undefined) profileData.fullName = payload.fullName;
   if (payload.phone !== undefined) profileData.phone = payload.phone;
   if (payload.avatarUrl !== undefined) profileData.avatarUrl = payload.avatarUrl;
+  if (payload.designation !== undefined) profileData.designation = payload.designation;
+  if (payload.qualification !== undefined) profileData.qualification = payload.qualification;
 
   // 2. Prepare Student Profile updates if user has a studentProfile
   const studentData: Prisma.StudentProfileUpdateInput = {};
@@ -507,7 +515,9 @@ export async function updateCurrentUser(
 
   // 3. Prepare Faculty Profile updates if user has a facultyProfile
   const facultyData: Prisma.FacultyProfileUpdateInput = {};
-  if (payload.designation !== undefined) facultyData.designation = payload.designation;
+  if (payload.designation !== undefined && payload.designation !== null) {
+    facultyData.designation = payload.designation;
+  }
   if (payload.cabinLocation !== undefined) facultyData.cabinLocation = payload.cabinLocation;
   if (payload.officePhone !== undefined) facultyData.officePhone = payload.officePhone;
 
@@ -554,3 +564,40 @@ export async function updateCurrentUser(
 
   return getCurrentUser(userId);
 }
+
+export async function changePassword(
+  userId: string,
+  input: { currentPassword: string; newPassword: string }
+): Promise<void> {
+  const { currentPassword, newPassword } = input;
+
+  if (!currentPassword || !newPassword) {
+    throw new AppError(400, 'Current password and new password are required.');
+  }
+
+  if (newPassword.length < 8) {
+    throw new AppError(400, 'New password must be at least 8 characters long.');
+  }
+
+  const profile = await prisma.profile.findUnique({
+    where: { id: userId },
+    select: { id: true, passwordHash: true },
+  });
+
+  if (!profile || !profile.passwordHash) {
+    throw new AppError(404, 'User profile not found or has no password set.');
+  }
+
+  const isCurrentValid = await bcrypt.compare(currentPassword, profile.passwordHash);
+  if (!isCurrentValid) {
+    throw new AppError(400, 'Incorrect current password.');
+  }
+
+  const newHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
+
+  await prisma.profile.update({
+    where: { id: userId },
+    data: { passwordHash: newHash },
+  });
+}
+

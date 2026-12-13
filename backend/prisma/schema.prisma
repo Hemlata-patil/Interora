@@ -179,6 +179,8 @@ model Profile {
   accountStatus AccountStatus @default(active) @map("account_status")
   phone         String?       @db.VarChar(30)
   avatarUrl     String?       @map("avatar_url")
+  designation   String?       @db.VarChar(100)
+  qualification String?       @db.VarChar(150)
   createdAt     DateTime      @default(now()) @map("created_at")
   updatedAt     DateTime      @default(now()) @updatedAt @map("updated_at")
 

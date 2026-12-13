@@ -416,7 +416,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             group: 'Department',
           },
           {
-            label: 'Assignments',
+            label: 'Assign Students',
             path: '/hod/assignments',
             icon: CheckSquare,
             group: 'Department',
