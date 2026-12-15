@@ -90,6 +90,7 @@ export interface StudentApplicationRecord {
 export const registerStudentBackend = async (
   input: StudentRegistrationInput
 ): Promise<{ success: boolean; error?: string; requiresEmailConfirmation?: boolean }> => {
+  invalidateCurrentUserCache();
   try {
     await apiClient.post('/auth/register', {
       email: input.email.trim().toLowerCase(),
@@ -100,6 +101,7 @@ export const registerStudentBackend = async (
       phone: input.phone,
       course: input.course?.trim() || undefined,
     });
+    await getCurrentUserBackend(true).catch(() => null);
     return { success: true, requiresEmailConfirmation: false };
   } catch (err: any) {
     const errorMsg = err.errors
@@ -113,6 +115,7 @@ export const registerStudentBackend = async (
 export const registerCompanyBackend = async (
   input: CompanyRegistrationInput
 ): Promise<{ success: boolean; error?: string; requiresEmailConfirmation?: boolean }> => {
+  invalidateCurrentUserCache();
   try {
     await apiClient.post('/auth/register', {
       email: input.officialEmail.trim().toLowerCase(),
@@ -121,6 +124,7 @@ export const registerCompanyBackend = async (
       role: 'company',
       phone: input.phone,
     });
+    await getCurrentUserBackend(true).catch(() => null);
     return { success: true, requiresEmailConfirmation: false };
   } catch (err: any) {
     const errorMsg = err.errors
@@ -136,6 +140,7 @@ export const loginUserBackend = async (
   password: string,
   _requestedRole?: UserRole
 ): Promise<LoginResult> => {
+  invalidateCurrentUserCache();
   try {
     const res = await apiClient.post<{
       id: string;
@@ -149,6 +154,8 @@ export const loginUserBackend = async (
     });
 
     if (res.data) {
+      // Populate session cache with the newly authenticated user's full /auth/me profile
+      await getCurrentUserBackend(true).catch(() => null);
       return {
         success: true,
         role: res.data.role,
@@ -262,8 +269,21 @@ export const invalidateCurrentUserCache = (): void => {
   _cachedCurrentUser = null;
   _lastUserFetchTimestamp = 0;
   _currentUserPromise = null;
+  _cachedStudentApplications = null;
+  _studentApplicationsPromise = null;
+  _cachedMilestones = null;
+  _milestonesPromise = null;
+  _cachedEvaluations = null;
+  _evaluationsPromise = null;
+  _cachedCertificates = null;
+  _certificatesPromise = null;
+  _cachedActiveInternship = null;
+  _activeInternshipPromise = null;
+  _cachedResumeAnalysis = null;
+  _resumeAnalysisPromise = null;
   try {
     sessionStorage.removeItem('interora_auth_user_cache');
+    sessionStorage.removeItem('interora_hod_cache_v1');
   } catch {
     // Ignore
   }
@@ -299,8 +319,8 @@ export const getCurrentUserBackend = async (forceRefresh = false): Promise<AuthU
     }
   }
 
-  // Deduplicate concurrent requests across mounting components
-  if (_currentUserPromise) {
+  // Deduplicate concurrent requests across mounting components (skip stale promise when forceRefresh is requested)
+  if (!forceRefresh && _currentUserPromise) {
     return _currentUserPromise;
   }
 

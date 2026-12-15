@@ -2,7 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { verifyToken } from '../utils/jwt';
 import { AppError } from './errorHandler';
 import { env } from '../config/env';
-import prisma from '../services/prisma.service';
+import prisma, { withDbRetry, isDatabaseConnectionError } from '../services/prisma.service';
 import type { UserRole } from '../types';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -60,15 +60,17 @@ export async function authenticate(
     // ── Step 2: Load the authoritative Profile from the database ──────────────
     // We use only `payload.sub` (the profile UUID) from the token.
     // Role and accountStatus come exclusively from the current DB record.
-    const profile = await prisma.profile.findUnique({
-      where: { id: payload.sub },
-      select: {
-        id: true,
-        email: true,
-        role: true,
-        accountStatus: true,
-      },
-    });
+    const profile = await withDbRetry(() =>
+      prisma.profile.findUnique({
+        where: { id: payload.sub },
+        select: {
+          id: true,
+          email: true,
+          role: true,
+          accountStatus: true,
+        },
+      })
+    );
 
     if (!profile) {
       // Token is valid but the account no longer exists in the database
@@ -95,6 +97,8 @@ export async function authenticate(
     // Translate JWT-specific errors into clean 401s without leaking internals
     if (err instanceof AppError) {
       next(err);
+    } else if (isDatabaseConnectionError(err)) {
+      next(new AppError(503, 'Database service is temporarily unavailable. Please try again in a few moments.'));
     } else if (err instanceof Error) {
       if (err.name === 'TokenExpiredError') {
         next(new AppError(401, 'Your session has expired. Please log in again.'));

@@ -16,18 +16,19 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ role, children }) => {
   const navigate = useNavigate();
   const cachedUser = getCachedCurrentUser();
   const hasValidCachedSession = Boolean(cachedUser && cachedUser.role === role);
+  const safeCachedUser = hasValidCachedSession ? cachedUser : null;
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [userEmail, setUserEmail] = useState<string>(cachedUser?.email || '');
+  const [userEmail, setUserEmail] = useState<string>(safeCachedUser?.email || '');
   const [userName, setUserName] = useState<string>(
-    cachedUser?.fullName ||
+    safeCachedUser?.fullName ||
       (role === 'company'
         ? 'Company Account'
         : role === 'student'
         ? 'Student Account'
         : role.toUpperCase())
   );
-  const [userAvatar, setUserAvatar] = useState<string | null>(cachedUser?.avatarUrl || null);
+  const [userAvatar, setUserAvatar] = useState<string | null>(safeCachedUser?.avatarUrl || null);
   const [loading, setLoading] = useState(!hasValidCachedSession);
   const [sessionError, setSessionError] = useState<string | null>(null);
 
@@ -37,7 +38,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ role, children }) => {
     const resolveSession = async () => {
       setSessionError(null);
       try {
-        const user = await getCurrentUserBackend();
+        const user = await getCurrentUserBackend(!hasValidCachedSession);
         if (!isMounted) return;
 
         if (!user) {
