@@ -217,14 +217,14 @@ export const StudentDashboard: React.FC = () => {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6 pb-24 sm:pb-6">
       {/* 1. Context Header */}
       <PageHeader
         title={`Welcome back, ${studentName}!`}
         description="Track your active internship journey, application pipeline, and upcoming tasks."
         action={
-          <Link to="/student/profile">
-            <Button variant="outline" size="sm" className="flex items-center gap-1.5 shadow-2xs">
+          <Link to="/student/profile" className="w-full sm:w-auto">
+            <Button variant="outline" size="sm" className="w-full sm:w-auto flex items-center justify-between sm:justify-center gap-2 shadow-2xs">
               <span>View Profile ({completionSummary.percentage}%)</span>
               <Badge variant={completionSummary.isComplete ? 'emerald' : 'amber'}>
                 {completionSummary.statusLabel}
@@ -235,41 +235,50 @@ export const StudentDashboard: React.FC = () => {
       />
 
       {/* Quick Key Metrics Banner */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Link to="/student/internship" className="block transition-transform hover:-translate-y-0.5">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <Link to="/student/internship" className="block h-full transition-transform hover:-translate-y-0.5">
           <StatCard title="Active Internship" value={activeInternship.title.split(' ')[0] + ' Intern'} icon={Compass} description={activeInternship.companyName} />
         </Link>
-        <Link to="/student/attendance" className="block transition-transform hover:-translate-y-0.5">
+        <Link to="/student/attendance" className="block h-full transition-transform hover:-translate-y-0.5">
           <StatCard title="Attendance Rate" value={`${activeInternship.attendancePercentage}%`} icon={CheckSquare} trend={{ value: 'Optimal (Above 90%)', isPositive: true }} />
         </Link>
         <StatCard title="Placement Readiness" value={`${readinessScore} / 100`} icon={Sparkles} description="Good alignment" />
-        <Link to="/student/applications" className="block transition-transform hover:-translate-y-0.5">
+        <Link to="/student/applications" className="block h-full transition-transform hover:-translate-y-0.5">
           <StatCard title="Total Applications" value={appSummary.total} icon={Award} description={`${appSummary.selected} Selected • ${appSummary.underReview + appSummary.facultyApproved} Active`} />
         </Link>
       </div>
 
       {/* ── PROFILE COMPLETION READINESS CARD ── */}
-      <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 rounded-2xl p-5 text-white shadow-md border border-indigo-900/60 relative overflow-hidden">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-5 relative z-10">
-          <div className="space-y-2 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="px-2.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-indigo-500/30 text-indigo-200 border border-indigo-400/30 flex items-center gap-1">
-                <Sparkles className="w-3 h-3 text-indigo-300" /> Real-Time Profile Readiness
-              </span>
-              <Badge variant={completionSummary.isComplete ? 'emerald' : 'amber'}>
-                {completionSummary.statusLabel}
-              </Badge>
-              <span className="text-xs text-slate-300">
-                ({completionSummary.completedCount} of {completionSummary.totalCount} required sections verified)
+      <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 rounded-2xl p-4 sm:p-5 text-white shadow-md border border-indigo-900/60 relative overflow-hidden">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-5 relative z-10">
+          <div className="space-y-2.5 flex-1 min-w-0">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-indigo-500/30 text-indigo-200 border border-indigo-400/30 inline-flex items-center gap-1">
+                  <Sparkles className="w-3 h-3 text-indigo-300" /> Profile Readiness
+                </span>
+                <Badge variant={completionSummary.isComplete ? 'emerald' : 'amber'}>
+                  {completionSummary.statusLabel}
+                </Badge>
+              </div>
+              <div className="text-right md:hidden shrink-0">
+                <span className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-indigo-300 via-white to-emerald-300">
+                  {completionSummary.percentage}%
+                </span>
+              </div>
+            </div>
+
+            <div>
+              <h3 className="text-sm sm:text-lg font-bold text-white leading-snug">
+                {completionSummary.isComplete ? 'Profile Fully Completed' : 'Complete Your Profile for Recruiter Matching'}
+              </h3>
+              <span className="text-[11px] sm:text-xs text-slate-300 block mt-0.5">
+                {completionSummary.completedCount} of {completionSummary.totalCount} required sections verified
               </span>
             </div>
 
-            <h3 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-              <span>{completionSummary.isComplete ? 'Profile Fully Completed' : 'Complete Your Profile for Recruiter Matching'}</span>
-            </h3>
-
             {/* Progress Bar */}
-            <div className="space-y-1.5 pt-1">
+            <div className="space-y-1.5 pt-0.5">
               <div className="w-full bg-white/10 rounded-full h-2.5 overflow-hidden">
                 <div
                   className="h-full rounded-full transition-all duration-700 bg-gradient-to-r from-indigo-500 via-violet-400 to-emerald-400"
@@ -279,13 +288,13 @@ export const StudentDashboard: React.FC = () => {
             </div>
 
             {/* Section Breakdown Badges */}
-            <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
+            <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[10px] sm:text-[11px]">
               {completionSummary.completedList.map((sec) => (
                 <span
                   key={sec.id}
                   className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
                 >
-                  <CheckCircle2 className="w-3 h-3 mr-1" />
+                  <CheckCircle2 className="w-3 h-3 mr-1 shrink-0" />
                   {sec.label}
                 </span>
               ))}
@@ -296,7 +305,7 @@ export const StudentDashboard: React.FC = () => {
                   className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30"
                   title={sec.missingHint}
                 >
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400 mr-1.5"></span>
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400 mr-1.5 shrink-0"></span>
                   {sec.label} (Required)
                 </span>
               ))}
@@ -304,19 +313,19 @@ export const StudentDashboard: React.FC = () => {
           </div>
 
           {/* Percentage & Continue Profile Button */}
-          <div className="flex flex-col items-center justify-center sm:items-end shrink-0 gap-3 border-t md:border-t-0 md:border-l border-white/10 pt-4 md:pt-0 md:pl-6">
-            <div className="text-center md:text-right">
+          <div className="flex flex-col items-stretch md:items-end justify-center shrink-0 gap-2.5 border-t md:border-t-0 md:border-l border-white/10 pt-3 md:pt-0 md:pl-6">
+            <div className="hidden md:block text-right">
               <span className="text-3xl sm:text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-indigo-300 via-white to-emerald-300">
                 {completionSummary.percentage}%
               </span>
               <span className="block text-[11px] text-slate-300 font-medium">Verified Readiness</span>
             </div>
 
-            <Link to="/student/profile?edit=true">
+            <Link to="/student/profile?edit=true" className="w-full md:w-auto">
               <Button
                 variant="primary"
                 size="sm"
-                className="bg-indigo-600 hover:bg-indigo-500 text-white shadow-xs font-semibold text-xs"
+                className="w-full md:w-auto justify-center bg-indigo-600 hover:bg-indigo-500 text-white shadow-xs font-semibold text-xs py-2"
               >
                 <span>{completionSummary.isComplete ? 'Edit Profile' : 'Continue Profile'}</span>
                 <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
@@ -327,66 +336,66 @@ export const StudentDashboard: React.FC = () => {
       </div>
 
       {/* 2. Primary Workspace Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
         {/* Left 2 Columns */}
-        <div className="lg:col-span-2 space-y-6">
+        <div className="lg:col-span-2 space-y-4 sm:space-y-6 min-w-0">
           {/* Current Internship Status Card */}
           <Card title="Active Internship Journey">
             <div className="space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-100">
-                <div>
-                  <div className="flex items-center space-x-2">
-                    <h3 className="text-base font-bold text-slate-900 hover:text-indigo-600 transition-colors">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm sm:text-base font-bold text-slate-900 hover:text-indigo-600 transition-colors">
                       <Link to="/student/internship">{activeInternship.title}</Link>
                     </h3>
                     <Badge variant="emerald">Active</Badge>
                   </div>
                   <p className="text-xs font-medium text-indigo-600 mt-0.5">{activeInternship.companyName}</p>
                 </div>
-                <div className="text-xs text-slate-500 space-y-1">
+                <div className="text-xs text-slate-500 space-y-1 shrink-0">
                   <div className="flex items-center space-x-1.5">
-                    <UserCheck className="w-3.5 h-3.5 text-slate-400" />
+                    <UserCheck className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                     <span>Mentor: {activeInternship.mentorName}</span>
                   </div>
                   <div className="flex items-center space-x-1.5">
-                    <Clock className="w-3.5 h-3.5 text-slate-400" />
+                    <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                     <span>{`${activeInternship.startDate} to ${activeInternship.endDate}`}</span>
                   </div>
                 </div>
               </div>
 
               <div className="space-y-2">
-                <div className="flex justify-between text-xs">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 sm:gap-2 text-xs">
                   <span className="font-semibold text-slate-700">Current Milestone:</span>
-                  <span className="text-slate-600">{activeInternship.currentMilestone}</span>
+                  <span className="text-slate-600 sm:text-right">{activeInternship.currentMilestone}</span>
                 </div>
                 <ProgressBar progress={activeInternship.progressPercentage} label="Overall Internship Progress" color="indigo" />
               </div>
 
-              <div className="grid grid-cols-2 gap-3 pt-2 text-xs">
-                <div className="p-3 bg-slate-50 border border-slate-100 rounded-lg">
+              <div className="grid grid-cols-2 gap-2.5 sm:gap-3 pt-2 text-xs">
+                <div className="p-2.5 sm:p-3 bg-slate-50 border border-slate-100 rounded-lg">
                   <span className="text-slate-500 block text-[11px]">Tasks Progress</span>
-                  <span className="text-sm font-bold text-slate-900">{`${activeInternship.completedTasks} / ${activeInternship.totalTasks} Tasks Completed`}</span>
+                  <span className="text-xs sm:text-sm font-bold text-slate-900 block mt-0.5">{`${activeInternship.completedTasks} / ${activeInternship.totalTasks} Tasks`}</span>
                 </div>
-                <div className="p-3 bg-slate-50 border border-slate-100 rounded-lg">
-                  <span className="text-slate-500 block text-[11px]">Health Score Signal</span>
-                  <span className="text-sm font-bold text-emerald-600">{`${activeInternship.healthScore} / 100 (Optimal Status)`}</span>
+                <div className="p-2.5 sm:p-3 bg-slate-50 border border-slate-100 rounded-lg">
+                  <span className="text-slate-500 block text-[11px]">Health Score</span>
+                  <span className="text-xs sm:text-sm font-bold text-emerald-600 block mt-0.5">{`${activeInternship.healthScore} / 100 (Optimal)`}</span>
                 </div>
               </div>
 
-              <div className="pt-2 flex flex-wrap justify-end gap-2">
-                <Link to="/student/tasks">
-                  <Button variant="outline" size="sm">
+              <div className="pt-2 grid grid-cols-2 sm:flex sm:flex-wrap sm:justify-end gap-2">
+                <Link to="/student/tasks" className="w-full sm:w-auto">
+                  <Button variant="outline" size="sm" className="w-full sm:w-auto justify-center">
                     <CheckSquare className="w-3.5 h-3.5 mr-1" /> View Tasks
                   </Button>
                 </Link>
-                <Link to="/student/work-logs">
-                  <Button variant="outline" size="sm">
+                <Link to="/student/work-logs" className="w-full sm:w-auto">
+                  <Button variant="outline" size="sm" className="w-full sm:w-auto justify-center">
                     <FileText className="w-3.5 h-3.5 mr-1" /> Work Logs
                   </Button>
                 </Link>
-                <Link to="/student/internship">
-                  <Button variant="primary" size="sm">
+                <Link to="/student/internship" className="col-span-2 sm:col-span-1 w-full sm:w-auto">
+                  <Button variant="primary" size="sm" className="w-full sm:w-auto justify-center">
                     My Internship <ArrowRight className="w-3.5 h-3.5 ml-1" />
                   </Button>
                 </Link>
@@ -397,7 +406,7 @@ export const StudentDashboard: React.FC = () => {
           {/* Applications Pipeline Summary Card */}
           <Card title="Applications Summary" subtitle="Overview of submitted internship applications">
             <div className="space-y-4">
-              <div className="grid grid-cols-4 gap-2 text-center text-xs">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
                 <div className="p-2.5 bg-slate-50 border border-slate-100 rounded-lg">
                   <span className="text-slate-400 block text-[10px]">TOTAL</span>
                   <span className="text-base font-bold text-slate-800">{appSummary.total}</span>
@@ -418,19 +427,21 @@ export const StudentDashboard: React.FC = () => {
 
               <div className="space-y-2">
                 {appSummary.recentApplications.map((app) => (
-                  <div key={app.id} className="p-3 bg-slate-50/80 rounded-lg flex items-center justify-between text-xs border border-slate-100">
-                    <div>
-                      <h4 className="font-semibold text-slate-800">{app.title}</h4>
-                      <p className="text-[11px] text-slate-500">{`${app.company} - Applied on ${app.appliedDate}`}</p>
+                  <div key={app.id} className="p-3 bg-slate-50/80 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs border border-slate-100">
+                    <div className="min-w-0">
+                      <h4 className="font-semibold text-slate-800 truncate">{app.title}</h4>
+                      <p className="text-[11px] text-slate-500">{`${app.company} • Applied ${app.appliedDate}`}</p>
                     </div>
-                    {getStatusBadge(app.status)}
+                    <div className="shrink-0 self-start sm:self-center">
+                      {getStatusBadge(app.status)}
+                    </div>
                   </div>
                 ))}
               </div>
 
               <div className="pt-1 flex justify-end">
-                <Link to="/student/applications">
-                  <Button variant="ghost" size="sm" className="text-indigo-600 hover:text-indigo-700">
+                <Link to="/student/applications" className="w-full sm:w-auto">
+                  <Button variant="ghost" size="sm" className="w-full sm:w-auto justify-center text-indigo-600 hover:text-indigo-700">
                     View All Applications <ArrowRight className="w-3.5 h-3.5 ml-1" />
                   </Button>
                 </Link>
@@ -440,15 +451,15 @@ export const StudentDashboard: React.FC = () => {
         </div>
 
         {/* Right 1 Column */}
-        <div className="space-y-6">
+        <div className="space-y-4 sm:space-y-6 min-w-0">
           {/* Action Required Card */}
           <Card title="Action Required" subtitle="Pending items for your attention">
             <div className="space-y-3">
               {actions.map((act) => (
                 <div key={act.id} className="p-3 border border-slate-100 rounded-lg space-y-1 hover:border-slate-300 transition-colors">
-                  <div className="flex items-start justify-between">
+                  <div className="flex items-start justify-between gap-2">
                     <h5 className="text-xs font-semibold text-slate-900">{act.title}</h5>
-                    <span className="text-[10px] font-medium text-amber-600 bg-amber-50 px-2 py-0.5 rounded">{act.dueDate}</span>
+                    <span className="text-[10px] font-medium text-amber-600 bg-amber-50 px-2 py-0.5 rounded shrink-0 whitespace-nowrap">{act.dueDate}</span>
                   </div>
                   <p className="text-[11px] text-slate-500">{act.description}</p>
                   <Link to={act.linkPath} className="inline-flex items-center text-[11px] font-semibold text-indigo-600 hover:text-indigo-700 pt-1">
