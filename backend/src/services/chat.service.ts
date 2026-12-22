@@ -24,6 +24,23 @@ export interface UpdateMessageInput {
   message: string;
 }
 
+export interface ChatMentorContact {
+  mentorType: 'faculty' | 'industry';
+  userId: string;
+  fullName: string;
+  email: string;
+  roleTitle: string;
+  organization: string | null;
+  avatarUrl: string | null;
+  conversationId: string | null;
+  lastMessage: string | null;
+}
+
+export interface StudentMentorContacts {
+  facultyMentor: ChatMentorContact | null;
+  industryMentor: ChatMentorContact | null;
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Projections
 // ─────────────────────────────────────────────────────────────────────────────
@@ -106,6 +123,182 @@ export async function ensureConversationParticipant(
 // ─────────────────────────────────────────────────────────────────────────────
 // Service Methods
 // ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Resolves the authenticated student's assigned Faculty Mentor and Industry Mentor
+ * contacts along with any existing 1-on-1 conversation IDs so the student can
+ * explicitly choose whether to chat with their Faculty Mentor or Industry Mentor.
+ */
+export async function getStudentMentorContacts(
+  user: UserContext
+): Promise<StudentMentorContacts> {
+  if (user.role !== 'student') {
+    return { facultyMentor: null, industryMentor: null };
+  }
+
+  const [assignments, facultyMappings, conversations] = await Promise.all([
+    prisma.internshipAssignment.findMany({
+      where: { studentId: user.id },
+      orderBy: { updatedAt: 'desc' },
+      select: {
+        status: true,
+        company: { select: { companyName: true } },
+        facultyMentor: {
+          select: {
+            id: true,
+            designation: true,
+            department: { select: { name: true } },
+            profile: {
+              select: { id: true, fullName: true, email: true, avatarUrl: true },
+            },
+          },
+        },
+        industryMentor: {
+          select: {
+            id: true,
+            designation: true,
+            profile: {
+              select: { id: true, fullName: true, email: true, avatarUrl: true },
+            },
+          },
+        },
+      },
+    }),
+    prisma.facultyStudentAssignment.findMany({
+      where: { studentId: user.id },
+      orderBy: { assignedAt: 'desc' },
+      select: {
+        faculty: {
+          select: {
+            id: true,
+            designation: true,
+            department: { select: { name: true } },
+            profile: {
+              select: { id: true, fullName: true, email: true, avatarUrl: true },
+            },
+          },
+        },
+      },
+    }),
+    prisma.chatConversation.findMany({
+      where: { participants: { some: { userId: user.id } } },
+      orderBy: { updatedAt: 'desc' },
+      select: {
+        id: true,
+        participants: { select: PARTICIPANT_SELECT },
+        messages: {
+          take: 1,
+          orderBy: { createdAt: 'desc' },
+          select: { message: true },
+        },
+      },
+    }),
+  ]);
+
+  const directConvByPeerId = new Map<
+    string,
+    { conversationId: string; lastMessage: string | null; peerRole: string; peerName: string; peerEmail: string; peerAvatar: string | null }
+  >();
+
+  for (const conv of conversations) {
+    const others = conv.participants.filter((p) => p.userId !== user.id);
+    if (others.length === 1 && others[0].user) {
+      const peer = others[0].user;
+      if (!directConvByPeerId.has(peer.id)) {
+        directConvByPeerId.set(peer.id, {
+          conversationId: conv.id,
+          lastMessage: conv.messages[0]?.message || null,
+          peerRole: peer.role,
+          peerName: peer.fullName,
+          peerEmail: peer.email,
+          peerAvatar: peer.avatarUrl || null,
+        });
+      }
+    }
+  }
+
+  const preferredAssignment =
+    assignments.find((a) => a.status === 'active') ||
+    assignments.find((a) => a.status === 'upcoming') ||
+    assignments[0] ||
+    null;
+
+  // Resolve Faculty Mentor
+  let facultyMentor: ChatMentorContact | null = null;
+  const facRecord = preferredAssignment?.facultyMentor || facultyMappings[0]?.faculty || null;
+
+  if (facRecord?.profile) {
+    const existing = directConvByPeerId.get(facRecord.id);
+    facultyMentor = {
+      mentorType: 'faculty',
+      userId: facRecord.id,
+      fullName: facRecord.profile.fullName,
+      email: facRecord.profile.email,
+      roleTitle: facRecord.designation || 'Faculty Mentor',
+      organization: facRecord.department?.name || null,
+      avatarUrl: facRecord.profile.avatarUrl || null,
+      conversationId: existing?.conversationId || null,
+      lastMessage: existing?.lastMessage || null,
+    };
+  } else {
+    // Fallback: existing direct conversation with any faculty member
+    for (const [peerId, info] of directConvByPeerId.entries()) {
+      if (info.peerRole === 'faculty') {
+        facultyMentor = {
+          mentorType: 'faculty',
+          userId: peerId,
+          fullName: info.peerName,
+          email: info.peerEmail,
+          roleTitle: 'Faculty Mentor',
+          organization: null,
+          avatarUrl: info.peerAvatar,
+          conversationId: info.conversationId,
+          lastMessage: info.lastMessage,
+        };
+        break;
+      }
+    }
+  }
+
+  // Resolve Industry Mentor
+  let industryMentor: ChatMentorContact | null = null;
+  const indRecord = preferredAssignment?.industryMentor || null;
+
+  if (indRecord?.profile) {
+    const existing = directConvByPeerId.get(indRecord.id);
+    industryMentor = {
+      mentorType: 'industry',
+      userId: indRecord.id,
+      fullName: indRecord.profile.fullName,
+      email: indRecord.profile.email,
+      roleTitle: indRecord.designation || 'Industry Mentor',
+      organization: preferredAssignment?.company?.companyName || null,
+      avatarUrl: indRecord.profile.avatarUrl || null,
+      conversationId: existing?.conversationId || null,
+      lastMessage: existing?.lastMessage || null,
+    };
+  } else {
+    // Fallback: existing direct conversation with any industry mentor / company user
+    for (const [peerId, info] of directConvByPeerId.entries()) {
+      if (info.peerRole === 'mentor' || info.peerRole === 'company') {
+        industryMentor = {
+          mentorType: 'industry',
+          userId: peerId,
+          fullName: info.peerName,
+          email: info.peerEmail,
+          roleTitle: info.peerRole === 'company' ? 'Company Coordinator' : 'Industry Mentor',
+          organization: null,
+          avatarUrl: info.peerAvatar,
+          conversationId: info.conversationId,
+          lastMessage: info.lastMessage,
+        };
+        break;
+      }
+    }
+  }
+
+  return { facultyMentor, industryMentor };
+}
 
 /**
  * Lists conversations in which the user is a participant.

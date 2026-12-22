@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   listConversationsController,
+  getChatMentorsController,
   getConversationByIdController,
   getConversationMessagesController,
   createConversationController,
@@ -22,6 +23,7 @@ const chatRouter = Router();
 // Conversation management
 chatRouter.get('/', authenticate, listConversationsController);
 chatRouter.get('/conversations', authenticate, listConversationsController);
+chatRouter.get('/mentors', authenticate, getChatMentorsController);
 
 // Messaging within a conversation (sub-paths mounted before /:id)
 chatRouter.get('/conversations/:id/messages', authenticate, getConversationMessagesController);

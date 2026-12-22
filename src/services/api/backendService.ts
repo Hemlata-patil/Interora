@@ -1509,6 +1509,36 @@ export interface ChatMessageRecord {
   senderName?: string;
 }
 
+export interface StudentChatMentorOption {
+  mentorType: 'faculty' | 'industry';
+  userId: string;
+  fullName: string;
+  email: string;
+  roleTitle: string;
+  organization: string | null;
+  avatarUrl: string | null;
+  conversationId: string | null;
+  lastMessage: string | null;
+}
+
+export interface StudentChatMentorsResponse {
+  facultyMentor: StudentChatMentorOption | null;
+  industryMentor: StudentChatMentorOption | null;
+}
+
+export const fetchStudentChatMentorsBackend = async (): Promise<StudentChatMentorsResponse> => {
+  try {
+    const res = await apiClient.get<StudentChatMentorsResponse>('/chat/mentors');
+    return {
+      facultyMentor: res.data?.facultyMentor ?? null,
+      industryMentor: res.data?.industryMentor ?? null,
+    };
+  } catch (err: any) {
+    console.error('[fetchStudentChatMentorsBackend] Express fetch error:', err);
+    return { facultyMentor: null, industryMentor: null };
+  }
+};
+
 // Chat Conversations & Messages Services (Express + Prisma Backend)
 export const fetchStudentConversationsBackend = async (): Promise<ChatConversationRecord[]> => {
   try {
