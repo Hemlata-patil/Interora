@@ -1,29 +1,28 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { PageHeader, StatCard, Card, Badge, Button, Input, Select, Modal, Alert } from '@/components';
-import { initialMockWorkLogs, initialMockTasks, type WorkLogRecord } from './data/mockTasks';
-import { Plus, Clock, Calendar, CheckSquare, FileText, AlertCircle } from 'lucide-react';
+import { PageHeader, StatCard, Card, Badge, Button, Input, Select, Modal, Alert, EmptyState } from '@/components';
+import { type WorkLogRecord } from './data/mockTasks';
+import { Plus, Clock, Calendar, CheckSquare, FileText, AlertCircle, Compass } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import {
   createStudentWorkLogBackend,
   fetchStudentWorkLogsBackend,
   fetchStudentTasksBackend,
   fetchActiveStudentInternshipBackend,
   type ActiveStudentInternshipRecord,
-  type StudentTaskRecord,
 } from '@/services/api/backendService';
 
 export const WorkLogsPage: React.FC = () => {
-  const [workLogs, setWorkLogs] = useState<WorkLogRecord[]>(initialMockWorkLogs);
-  const [availableTasks, setAvailableTasks] = useState<{ id: string; title: string }[]>(
-    initialMockTasks.map((t) => ({ id: t.id, title: t.title }))
-  );
+  const [workLogs, setWorkLogs] = useState<WorkLogRecord[]>([]);
+  const [availableTasks, setAvailableTasks] = useState<{ id: string; title: string }[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [activeInternship, setActiveInternship] = useState<ActiveStudentInternshipRecord | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
 
   // Form State
   const [formData, setFormData] = useState({
     date: new Date().toISOString().slice(0, 10),
-    taskId: initialMockTasks[0]?.id || '',
+    taskId: '',
     hoursWorked: '8.0',
     summary: '',
     completedWork: '',
@@ -42,18 +41,18 @@ export const WorkLogsPage: React.FC = () => {
         fetchStudentTasksBackend(),
       ]);
 
-      if (act) {
-        setActiveInternship(act);
-      }
+      setActiveInternship(act || null);
 
-      if (tasks && tasks.length > 0) {
+      if (act && tasks && tasks.length > 0) {
         setAvailableTasks(tasks.map((t) => ({ id: t.id, title: t.title })));
         if (!formData.taskId || !tasks.some((t) => t.id === formData.taskId)) {
           setFormData((prev) => ({ ...prev, taskId: tasks[0].id }));
         }
+      } else {
+        setAvailableTasks([]);
       }
 
-      if (logs && logs.length > 0) {
+      if (act && logs && logs.length > 0) {
         const mapped: WorkLogRecord[] = logs.map((l) => ({
           id: l.id,
           date: l.date,
@@ -66,11 +65,14 @@ export const WorkLogsPage: React.FC = () => {
           nextPlan: l.nextPlan || 'Continue sprint tasks',
         }));
         setWorkLogs(mapped);
-      } else if (!act) {
+      } else {
         setWorkLogs([]);
       }
     } catch (err) {
       console.error('[WorkLogsPage] Error loading logs:', err);
+      setWorkLogs([]);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -157,6 +159,44 @@ export const WorkLogsPage: React.FC = () => {
     setSaveSuccess(true);
     setTimeout(() => setSaveSuccess(false), 4000);
   };
+
+  if (loading) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="Student Work Logs"
+          description="Record daily work accomplishments, logged hours, and task progress for faculty mentor review."
+        />
+        <div className="p-12 text-center flex flex-col items-center justify-center space-y-3">
+          <div className="w-8 h-8 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+          <span className="text-xs text-slate-500 font-medium">Loading work logs...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!activeInternship) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="Student Work Logs"
+          description="Record daily work accomplishments, logged hours, and task progress for faculty mentor review."
+        />
+        <EmptyState
+          icon={<Compass className="w-6 h-6 text-slate-400" />}
+          title="No Active Internship"
+          description="Daily work logs are available once you are enrolled in an active internship."
+          action={
+            <Link to="/student/internships">
+              <Button variant="primary" size="sm">
+                Browse Internships
+              </Button>
+            </Link>
+          }
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

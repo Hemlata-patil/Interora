@@ -1,7 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { PageHeader, StatCard, Card, Badge, Button, Input, Select, EmptyState } from '@/components';
-import { initialMockTasks, type TaskRecord, type TaskStatus, type TaskPriority } from './data/mockTasks';
-import { mockActiveInternshipData } from '@/features/internships/data/mockActiveInternship';
+import { type TaskRecord, type TaskStatus, type TaskPriority } from './data/mockTasks';
 import { Search, CheckSquare, Clock, AlertCircle, PlayCircle, CheckCircle2, ArrowRight, Eye, Compass } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import {
@@ -13,8 +12,9 @@ import {
 } from '@/services/api/backendService';
 
 export const TasksPage: React.FC = () => {
-  const [tasks, setTasks] = useState<TaskRecord[]>(initialMockTasks);
+  const [tasks, setTasks] = useState<TaskRecord[]>([]);
   const [activeInternship, setActiveInternship] = useState<ActiveStudentInternshipRecord | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [priorityFilter, setPriorityFilter] = useState<string>('all');
@@ -26,11 +26,9 @@ export const TasksPage: React.FC = () => {
         fetchStudentTasksBackend(),
       ]);
 
-      if (act) {
-        setActiveInternship(act);
-      }
+      setActiveInternship(act || null);
 
-      if (remoteTasks && remoteTasks.length > 0) {
+      if (act && remoteTasks && remoteTasks.length > 0) {
         const mapped: TaskRecord[] = remoteTasks.map((t) => {
           const rawStatus = (t.status || '').toLowerCase();
           let status: TaskStatus = 'To Do';
@@ -54,21 +52,24 @@ export const TasksPage: React.FC = () => {
             status,
             priority,
             category: 'Development',
-            assignedDate: t.createdAt ? t.createdAt.slice(0, 10) : '2026-08-01',
-            dueDate: t.dueDate || '2026-08-31',
+            assignedDate: t.createdAt ? t.createdAt.slice(0, 10) : '',
+            dueDate: t.dueDate || 'TBD',
             estimatedHours: 4,
             actualHours: t.completed ? 4 : 0,
-            internshipId: act?.internshipId || 'int_2026_01',
-            assignedBy: act?.mentorName || 'Mentor',
+            internshipId: act.internshipId || '',
+            assignedBy: act.mentorName || 'Mentor',
             completedAt: t.completed ? (t.createdAt?.slice(0, 10) || 'Recently') : undefined,
           };
         });
         setTasks(mapped);
-      } else if (!act) {
+      } else {
         setTasks([]);
       }
     } catch (err) {
       console.error('[TasksPage] Error loading tasks:', err);
+      setTasks([]);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -168,6 +169,18 @@ export const TasksPage: React.FC = () => {
         return <Badge variant="neutral">{priority}</Badge>;
     }
   };
+
+  if (loading) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Daily Tasks" description="Manage assigned daily tasks and work activities." />
+        <div className="p-12 text-center flex flex-col items-center justify-center space-y-3">
+          <div className="w-8 h-8 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+          <span className="text-xs text-slate-500 font-medium">Loading your tasks...</span>
+        </div>
+      </div>
+    );
+  }
 
   if (!activeInternship) {
     return (

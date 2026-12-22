@@ -6,10 +6,10 @@ import type { ApiError } from '../types';
 // Must be registered AFTER all routes but BEFORE errorHandler.
 // ─────────────────────────────────────────────────────────────────────────────
 
-export function notFound(req: Request, res: Response, _next: NextFunction): void {
+export function notFound(_req: Request, res: Response, _next: NextFunction): void {
   const body: ApiError = {
     success: false,
-    message: `Route not found: ${req.method} ${req.originalUrl}`,
+    message: 'Oops! Looks like that link wandered off into the internet void.',
   };
   res.status(404).json(body);
 }

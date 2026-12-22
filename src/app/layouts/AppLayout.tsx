@@ -6,6 +6,7 @@ import type { UserRole } from '@/types';
 import { getCurrentUserBackend, getCachedCurrentUser } from '@/services/api/backendService';
 import { AlertCircle, RotateCw, LogIn } from 'lucide-react';
 import { Button } from '@/components';
+import { getFriendlyErrorMessage } from '@/utils/friendlyError';
 
 export interface AppLayoutProps {
   role: UserRole;
@@ -22,9 +23,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ role, children }) => {
   const [userEmail, setUserEmail] = useState<string>(safeCachedUser?.email || '');
   const [userName, setUserName] = useState<string>(
     safeCachedUser?.fullName ||
-      (role === 'company'
-        ? 'Company Account'
-        : role === 'student'
+    (role === 'company'
+      ? 'Company Account'
+      : role === 'student'
         ? 'Student Account'
         : role.toUpperCase())
   );
@@ -58,9 +59,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ role, children }) => {
         setUserAvatar(user.avatarUrl || null);
         setUserName(
           user.fullName ||
-            (role === 'company'
-              ? 'Company Account'
-              : role === 'student'
+          (role === 'company'
+            ? 'Company Account'
+            : role === 'student'
               ? 'Student Account'
               : role.toUpperCase())
         );
@@ -68,7 +69,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ role, children }) => {
       } catch (err: any) {
         if (!isMounted) return;
         if (!hasValidCachedSession) {
-          setSessionError(err?.message || 'Unable to connect to the session server.');
+          setSessionError(getFriendlyErrorMessage(err, { context: 'auth' }));
           setLoading(false);
         }
       }
@@ -116,7 +117,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ role, children }) => {
             <AlertCircle className="w-6 h-6" />
           </div>
           <div>
-            <h3 className="text-base font-bold text-slate-900">Session Verification Error</h3>
+            <h3 className="text-base font-bold text-slate-900">Hold on, we hit a tiny speed bump!</h3>
             <p className="text-xs text-slate-500 mt-1">{sessionError}</p>
           </div>
           <div className="flex items-center justify-center gap-3 pt-2">
@@ -141,8 +142,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ role, children }) => {
           (role === 'company'
             ? 'Company Account'
             : role === 'student'
-            ? 'Student Account'
-            : role.toUpperCase())
+              ? 'Student Account'
+              : role.toUpperCase())
         }
         userEmail={userEmail || `${role}@interora.app`}
         avatarUrl={userAvatar}

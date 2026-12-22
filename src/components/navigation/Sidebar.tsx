@@ -98,7 +98,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
             label: 'Chat',
             path: '/student/chat',
             icon: MessageCircle,
-            badge: '1',
           },
           {
             label: 'Career Prep',

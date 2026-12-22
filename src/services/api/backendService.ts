@@ -1,6 +1,7 @@
 import { initialCompanyApplications } from '@/features/admin/AdminCompanies';
 import { initialFacultyMentors } from '@/features/admin/AdminFacultyMentors';
 import { apiClient, ApiClientError } from '@/services/api/apiClient';
+import { getFriendlyErrorMessage } from '@/utils/friendlyError';
 import type { UserRole } from '@/types';
 import type { CompanyApplication } from '@/features/admin/AdminCompanies';
 
@@ -163,16 +164,20 @@ export const loginUserBackend = async (
     }
     return { success: false, error: 'Authentication failed.' };
   } catch (err: any) {
-    if (err.statusCode === 503 || err.status === 503) {
+    const statusCode = err?.statusCode ?? err?.status;
+    if (statusCode === 503) {
       return {
         success: false,
-        error: err.message || 'Database service is temporarily unavailable. Please try again in a few moments.',
+        error: getFriendlyErrorMessage(err, { statusCode: 503, context: 'auth' }),
       };
     }
-    const errorMsg = err.errors
+    const rawMsg = err?.errors
       ? Object.values(err.errors).flat().join(', ')
-      : err.message || 'Invalid email or password.';
-    return { success: false, error: errorMsg };
+      : err?.message || 'Invalid email or password.';
+    return {
+      success: false,
+      error: getFriendlyErrorMessage(rawMsg, { statusCode, context: 'auth' }),
+    };
   }
 };
 

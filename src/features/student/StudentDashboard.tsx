@@ -1,10 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { PageHeader, StatCard, Card, Badge, ProgressBar, Button } from '@/components';
+import { PageHeader, StatCard, Card, Badge, ProgressBar, Button, EmptyState } from '@/components';
 import { Sparkles, Compass, CheckSquare, Award, Clock, ArrowRight, UserCheck, CheckCircle2, FileText } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import {
-  initialActiveInternshipData,
-  initialApplicationSummaryData,
   type ActiveInternshipData,
   type ApplicationSummaryData,
 } from './data/mockStudentData';
@@ -23,11 +21,21 @@ import {
   type ProfileCompletionSummary,
 } from '@/utils/profileCompletion';
 
+const EMPTY_APPLICATION_SUMMARY: ApplicationSummaryData = {
+  total: 0,
+  underReview: 0,
+  facultyApproved: 0,
+  selected: 0,
+  rejected: 0,
+  recentApplications: [],
+};
+
 export const StudentDashboard: React.FC = () => {
   const cachedUser = getCachedCurrentUser();
-  const [activeInternship, setActiveInternship] = useState<ActiveInternshipData>(initialActiveInternshipData);
-  const [appSummary, setAppSummary] = useState<ApplicationSummaryData>(initialApplicationSummaryData);
-  const [readinessScore, setReadinessScore] = useState<number>(78);
+  const [activeInternship, setActiveInternship] = useState<ActiveInternshipData | null>(null);
+  const [appSummary, setAppSummary] = useState<ApplicationSummaryData>(EMPTY_APPLICATION_SUMMARY);
+  const [readinessScore, setReadinessScore] = useState<number | null>(null);
+  const [dashboardLoaded, setDashboardLoaded] = useState<boolean>(false);
   const [studentName, setStudentName] = useState<string>(() => {
     if (cachedUser?.fullName) return cachedUser.fullName.split(' ')[0] || cachedUser.fullName;
     return 'Student';
@@ -61,35 +69,35 @@ export const StudentDashboard: React.FC = () => {
 
       if (active) {
         let metrics = {
-          attendancePercentage: 92,
-          totalTasks: 12,
-          completedTasks: 8,
-          healthScore: 88,
+          attendancePercentage: 0,
+          totalTasks: 0,
+          completedTasks: 0,
+          healthScore: 0,
         };
         if (active.assignmentId) {
           try {
             const m = await fetchStudentActiveInternshipMetricsBackend(active.assignmentId);
             metrics = {
-              attendancePercentage: m.attendancePercentage ?? 92,
-              totalTasks: m.totalTasks ?? 12,
-              completedTasks: m.completedTasks ?? 8,
-              healthScore: (m as any).healthScore ?? 88,
+              attendancePercentage: m.attendancePercentage ?? 0,
+              totalTasks: m.totalTasks ?? 0,
+              completedTasks: m.completedTasks ?? 0,
+              healthScore: (m as any).healthScore ?? (m.attendancePercentage >= 75 ? 85 : 0),
             };
           } catch {
-            // Retain metrics
+            // Retain zero metrics if metrics fetch fails
           }
         }
 
-        const progress = metrics.totalTasks > 0 ? Math.round((metrics.completedTasks / metrics.totalTasks) * 100) : 60;
+        const progress = metrics.totalTasks > 0 ? Math.round((metrics.completedTasks / metrics.totalTasks) * 100) : 0;
 
         setActiveInternship({
           id: active.assignmentId || 'assigned_active',
-          title: active.title || 'Software Engineering Intern',
+          title: active.title || 'Active Internship',
           companyName: active.companyName || 'Host Company',
           mentorName: active.mentorName || 'Assigned Mentor',
           mentorEmail: active.mentorEmail || 'mentor@interora.app',
-          startDate: active.startDate || '2026-06-01',
-          endDate: active.endDate || '2026-08-31',
+          startDate: active.startDate || 'TBD',
+          endDate: active.endDate || 'TBD',
           status: 'active',
           progressPercentage: progress,
           attendancePercentage: metrics.attendancePercentage,
@@ -98,6 +106,8 @@ export const StudentDashboard: React.FC = () => {
           healthScore: metrics.healthScore,
           currentMilestone: 'Sprint Execution & Task Delivery',
         });
+      } else {
+        setActiveInternship(null);
       }
 
       if (Array.isArray(apps)) {
@@ -113,7 +123,7 @@ export const StudentDashboard: React.FC = () => {
           if (s.includes('select')) {
             selected++;
             mappedStatus = 'selected';
-          } else if (s.includes('approved')) {
+          } else if (s.includes('approved') || s.includes('shortlist')) {
             facultyApproved++;
             mappedStatus = 'faculty_approved';
           } else if (s.includes('reject')) {
@@ -136,28 +146,32 @@ export const StudentDashboard: React.FC = () => {
         apps.slice(3).forEach((a) => {
           const s = (a.status || '').toLowerCase();
           if (s.includes('select')) selected++;
-          else if (s.includes('approved')) facultyApproved++;
+          else if (s.includes('approved') || s.includes('shortlist')) facultyApproved++;
           else if (s.includes('reject')) rejected++;
           else underReview++;
         });
 
-        if (total > 0) {
-          setAppSummary({
-            total,
-            underReview,
-            facultyApproved,
-            selected,
-            rejected,
-            recentApplications: recent,
-          });
-        }
+        setAppSummary({
+          total,
+          underReview,
+          facultyApproved,
+          selected,
+          rejected,
+          recentApplications: recent,
+        });
+      } else {
+        setAppSummary(EMPTY_APPLICATION_SUMMARY);
       }
 
-      if (readiness?.readinessScore || readiness?.overallScore) {
-        setReadinessScore(readiness.readinessScore || readiness.overallScore);
+      if (typeof readiness?.readinessScore === 'number' || typeof readiness?.overallScore === 'number') {
+        setReadinessScore(readiness.readinessScore ?? readiness.overallScore);
+      } else {
+        setReadinessScore(null);
       }
     } catch (err) {
       console.error('[StudentDashboard] Error loading dashboard data:', err);
+    } finally {
+      setDashboardLoaded(true);
     }
   }, []);
 
@@ -188,29 +202,44 @@ export const StudentDashboard: React.FC = () => {
   };
 
   const actions = [
-    {
-      id: 'act_01',
-      title: 'Submit Daily Work Log',
-      description: 'Log progress and hours for component integration sprint',
-      dueDate: 'Today, 6:00 PM',
-      type: 'log',
-      linkPath: '/student/work-logs',
-    },
-    {
-      id: 'act_02',
-      title: 'Complete Assigned Daily Task',
-      description: 'Build Student Daily Tasks & Work Logs module components',
-      dueDate: 'Today, 5:00 PM',
-      type: 'task',
-      linkPath: '/student/tasks',
-    },
+    ...(activeInternship
+      ? [
+          {
+            id: 'act_01',
+            title: 'Submit Daily Work Log',
+            description: `Log daily work progress and hours for ${activeInternship.companyName}`,
+            dueDate: 'Today',
+            type: 'log',
+            linkPath: '/student/work-logs',
+          },
+          {
+            id: 'act_02',
+            title: 'Review Assigned Daily Tasks',
+            description: `${activeInternship.completedTasks} of ${activeInternship.totalTasks} internship tasks completed`,
+            dueDate: 'Active',
+            type: 'task',
+            linkPath: '/student/tasks',
+          },
+        ]
+      : appSummary.total === 0
+      ? [
+          {
+            id: 'act_discover',
+            title: 'Discover & Apply to Internships',
+            description: 'Browse verified company openings and submit your first internship application',
+            dueDate: 'Recommended',
+            type: 'application',
+            linkPath: '/student/internships',
+          },
+        ]
+      : []),
     {
       id: 'act_03',
       title: 'Complete Profile Details',
       description: completionSummary.isComplete
         ? 'Your profile is 100% complete and ready for employers'
-        : `Complete ${completionSummary.missingList.length} missing required fields to reach 100% readiness`,
-      dueDate: 'In 2 days',
+        : `Complete ${completionSummary.missingList.length} missing required sections to reach 100% readiness`,
+      dueDate: completionSummary.isComplete ? 'Completed' : 'Pending',
       type: 'profile',
       linkPath: '/student/profile?edit=true',
     },
@@ -236,52 +265,113 @@ export const StudentDashboard: React.FC = () => {
 
       {/* Quick Key Metrics Banner */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <Link to="/student/internship" className="block h-full transition-transform hover:-translate-y-0.5">
-          <StatCard title="Active Internship" value={activeInternship.title.split(' ')[0] + ' Intern'} icon={Compass} description={activeInternship.companyName} />
+        <Link to={activeInternship ? '/student/internship' : '/student/internships'} className="block h-full transition-transform hover:-translate-y-0.5">
+          <StatCard
+            title="Active Internship"
+            value={
+              activeInternship
+                ? activeInternship.title
+                : dashboardLoaded
+                ? 'None Yet'
+                : '...'
+            }
+            icon={Compass}
+            description={activeInternship ? activeInternship.companyName : 'No active internship enrolled'}
+          />
         </Link>
         <Link to="/student/attendance" className="block h-full transition-transform hover:-translate-y-0.5">
-          <StatCard title="Attendance Rate" value={`${activeInternship.attendancePercentage}%`} icon={CheckSquare} trend={{ value: 'Optimal (Above 90%)', isPositive: true }} />
+          <StatCard
+            title="Attendance Rate"
+            value={
+              activeInternship
+                ? `${activeInternship.attendancePercentage}%`
+                : dashboardLoaded
+                ? '--'
+                : '...'
+            }
+            icon={CheckSquare}
+            trend={
+              activeInternship
+                ? {
+                    value:
+                      activeInternship.attendancePercentage >= 90
+                        ? 'Optimal (Above 90%)'
+                        : activeInternship.attendancePercentage >= 75
+                        ? 'Good Standing'
+                        : activeInternship.attendancePercentage > 0
+                        ? 'Needs Attention'
+                        : 'No check-ins yet',
+                    isPositive: activeInternship.attendancePercentage >= 75 || activeInternship.attendancePercentage === 0,
+                  }
+                : undefined
+            }
+            description={!activeInternship ? 'Starts after enrollment' : undefined}
+          />
         </Link>
-        <StatCard title="Placement Readiness" value={`${readinessScore} / 100`} icon={Sparkles} description="Good alignment" />
+        <Link to="/student/career-prep" className="block h-full transition-transform hover:-translate-y-0.5">
+          <StatCard
+            title="Placement Readiness"
+            value={readinessScore !== null ? `${readinessScore} / 100` : dashboardLoaded ? `${completionSummary.percentage} / 100` : '...'}
+            icon={Sparkles}
+            description={
+              readinessScore !== null
+                ? readinessScore >= 75
+                  ? 'Strong readiness'
+                  : 'Keep building profile'
+                : 'Based on profile readiness'
+            }
+          />
+        </Link>
         <Link to="/student/applications" className="block h-full transition-transform hover:-translate-y-0.5">
-          <StatCard title="Total Applications" value={appSummary.total} icon={Award} description={`${appSummary.selected} Selected • ${appSummary.underReview + appSummary.facultyApproved} Active`} />
+          <StatCard
+            title="Total Applications"
+            value={appSummary.total}
+            icon={Award}
+            description={
+              appSummary.total > 0
+                ? `${appSummary.selected} Selected • ${appSummary.underReview + appSummary.facultyApproved} Active`
+                : 'No applications submitted yet'
+            }
+          />
         </Link>
       </div>
 
       {/* ── PROFILE COMPLETION READINESS CARD ── */}
-      <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 rounded-2xl p-4 sm:p-5 text-white shadow-md border border-indigo-900/60 relative overflow-hidden">
+      <div className="bg-white rounded-2xl p-4 sm:p-5 text-slate-900 shadow-xs border border-slate-200 relative overflow-hidden">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-5 relative z-10">
           <div className="space-y-2.5 flex-1 min-w-0">
             <div className="flex items-start justify-between gap-3">
               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-indigo-500/30 text-indigo-200 border border-indigo-400/30 inline-flex items-center gap-1">
-                  <Sparkles className="w-3 h-3 text-indigo-300" /> Profile Readiness
+                <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200 inline-flex items-center gap-1">
+                  <Sparkles className="w-3 h-3 text-indigo-600" /> Profile Readiness
                 </span>
                 <Badge variant={completionSummary.isComplete ? 'emerald' : 'amber'}>
                   {completionSummary.statusLabel}
                 </Badge>
               </div>
               <div className="text-right md:hidden shrink-0">
-                <span className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-indigo-300 via-white to-emerald-300">
+                <span className={`text-2xl font-extrabold ${completionSummary.isComplete ? 'text-emerald-600' : 'text-indigo-700'}`}>
                   {completionSummary.percentage}%
                 </span>
               </div>
             </div>
 
             <div>
-              <h3 className="text-sm sm:text-lg font-bold text-white leading-snug">
+              <h3 className="text-sm sm:text-lg font-bold text-slate-900 leading-snug">
                 {completionSummary.isComplete ? 'Profile Fully Completed' : 'Complete Your Profile for Recruiter Matching'}
               </h3>
-              <span className="text-[11px] sm:text-xs text-slate-300 block mt-0.5">
+              <span className="text-[11px] sm:text-xs text-slate-500 block mt-0.5">
                 {completionSummary.completedCount} of {completionSummary.totalCount} required sections verified
               </span>
             </div>
 
             {/* Progress Bar */}
             <div className="space-y-1.5 pt-0.5">
-              <div className="w-full bg-white/10 rounded-full h-2.5 overflow-hidden">
+              <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
                 <div
-                  className="h-full rounded-full transition-all duration-700 bg-gradient-to-r from-indigo-500 via-violet-400 to-emerald-400"
+                  className={`h-full rounded-full transition-all duration-700 ${
+                    completionSummary.isComplete ? 'bg-emerald-600' : 'bg-indigo-600'
+                  }`}
                   style={{ width: `${completionSummary.percentage}%` }}
                 />
               </div>
@@ -292,9 +382,9 @@ export const StudentDashboard: React.FC = () => {
               {completionSummary.completedList.map((sec) => (
                 <span
                   key={sec.id}
-                  className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
+                  className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium"
                 >
-                  <CheckCircle2 className="w-3 h-3 mr-1 shrink-0" />
+                  <CheckCircle2 className="w-3 h-3 mr-1 shrink-0 text-emerald-600" />
                   {sec.label}
                 </span>
               ))}
@@ -302,10 +392,10 @@ export const StudentDashboard: React.FC = () => {
               {completionSummary.missingList.map((sec) => (
                 <span
                   key={sec.id}
-                  className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30"
+                  className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-medium"
                   title={sec.missingHint}
                 >
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400 mr-1.5 shrink-0"></span>
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 mr-1.5 shrink-0"></span>
                   {sec.label} (Required)
                 </span>
               ))}
@@ -313,19 +403,19 @@ export const StudentDashboard: React.FC = () => {
           </div>
 
           {/* Percentage & Continue Profile Button */}
-          <div className="flex flex-col items-stretch md:items-end justify-center shrink-0 gap-2.5 border-t md:border-t-0 md:border-l border-white/10 pt-3 md:pt-0 md:pl-6">
+          <div className="flex flex-col items-stretch md:items-end justify-center shrink-0 gap-2.5 border-t md:border-t-0 md:border-l border-slate-200 pt-3 md:pt-0 md:pl-6">
             <div className="hidden md:block text-right">
-              <span className="text-3xl sm:text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-indigo-300 via-white to-emerald-300">
+              <span className={`text-3xl sm:text-4xl font-extrabold ${completionSummary.isComplete ? 'text-emerald-600' : 'text-indigo-700'}`}>
                 {completionSummary.percentage}%
               </span>
-              <span className="block text-[11px] text-slate-300 font-medium">Verified Readiness</span>
+              <span className="block text-[11px] text-slate-500 font-medium">Verified Readiness</span>
             </div>
 
             <Link to="/student/profile?edit=true" className="w-full md:w-auto">
               <Button
                 variant="primary"
                 size="sm"
-                className="w-full md:w-auto justify-center bg-indigo-600 hover:bg-indigo-500 text-white shadow-xs font-semibold text-xs py-2"
+                className="w-full md:w-auto justify-center bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs font-semibold text-xs py-2"
               >
                 <span>{completionSummary.isComplete ? 'Edit Profile' : 'Continue Profile'}</span>
                 <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
@@ -341,66 +431,81 @@ export const StudentDashboard: React.FC = () => {
         <div className="lg:col-span-2 space-y-4 sm:space-y-6 min-w-0">
           {/* Current Internship Status Card */}
           <Card title="Active Internship Journey">
-            <div className="space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-100">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-sm sm:text-base font-bold text-slate-900 hover:text-indigo-600 transition-colors">
-                      <Link to="/student/internship">{activeInternship.title}</Link>
-                    </h3>
-                    <Badge variant="emerald">Active</Badge>
+            {activeInternship ? (
+              <div className="space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-100">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-sm sm:text-base font-bold text-slate-900 hover:text-indigo-600 transition-colors">
+                        <Link to="/student/internship">{activeInternship.title}</Link>
+                      </h3>
+                      <Badge variant="emerald">Active</Badge>
+                    </div>
+                    <p className="text-xs font-medium text-indigo-600 mt-0.5">{activeInternship.companyName}</p>
                   </div>
-                  <p className="text-xs font-medium text-indigo-600 mt-0.5">{activeInternship.companyName}</p>
-                </div>
-                <div className="text-xs text-slate-500 space-y-1 shrink-0">
-                  <div className="flex items-center space-x-1.5">
-                    <UserCheck className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    <span>Mentor: {activeInternship.mentorName}</span>
+                  <div className="text-xs text-slate-500 space-y-1 shrink-0">
+                    <div className="flex items-center space-x-1.5">
+                      <UserCheck className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span>Mentor: {activeInternship.mentorName}</span>
+                    </div>
+                    <div className="flex items-center space-x-1.5">
+                      <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span>{`${activeInternship.startDate} to ${activeInternship.endDate}`}</span>
+                    </div>
                   </div>
-                  <div className="flex items-center space-x-1.5">
-                    <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    <span>{`${activeInternship.startDate} to ${activeInternship.endDate}`}</span>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 sm:gap-2 text-xs">
+                    <span className="font-semibold text-slate-700">Current Milestone:</span>
+                    <span className="text-slate-600 sm:text-right">{activeInternship.currentMilestone}</span>
+                  </div>
+                  <ProgressBar progress={activeInternship.progressPercentage} label="Overall Internship Progress" color="indigo" />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 sm:gap-3 pt-2 text-xs">
+                  <div className="p-2.5 sm:p-3 bg-slate-50 border border-slate-100 rounded-lg">
+                    <span className="text-slate-500 block text-[11px]">Tasks Progress</span>
+                    <span className="text-xs sm:text-sm font-bold text-slate-900 block mt-0.5">{`${activeInternship.completedTasks} / ${activeInternship.totalTasks} Tasks`}</span>
+                  </div>
+                  <div className="p-2.5 sm:p-3 bg-slate-50 border border-slate-100 rounded-lg">
+                    <span className="text-slate-500 block text-[11px]">Health Score</span>
+                    <span className="text-xs sm:text-sm font-bold text-emerald-600 block mt-0.5">{`${activeInternship.healthScore} / 100`}</span>
                   </div>
                 </div>
-              </div>
 
-              <div className="space-y-2">
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 sm:gap-2 text-xs">
-                  <span className="font-semibold text-slate-700">Current Milestone:</span>
-                  <span className="text-slate-600 sm:text-right">{activeInternship.currentMilestone}</span>
+                <div className="pt-2 grid grid-cols-2 sm:flex sm:flex-wrap sm:justify-end gap-2">
+                  <Link to="/student/tasks" className="w-full sm:w-auto">
+                    <Button variant="outline" size="sm" className="w-full sm:w-auto justify-center">
+                      <CheckSquare className="w-3.5 h-3.5 mr-1" /> View Tasks
+                    </Button>
+                  </Link>
+                  <Link to="/student/work-logs" className="w-full sm:w-auto">
+                    <Button variant="outline" size="sm" className="w-full sm:w-auto justify-center">
+                      <FileText className="w-3.5 h-3.5 mr-1" /> Work Logs
+                    </Button>
+                  </Link>
+                  <Link to="/student/internship" className="col-span-2 sm:col-span-1 w-full sm:w-auto">
+                    <Button variant="primary" size="sm" className="w-full sm:w-auto justify-center">
+                      My Internship <ArrowRight className="w-3.5 h-3.5 ml-1" />
+                    </Button>
+                  </Link>
                 </div>
-                <ProgressBar progress={activeInternship.progressPercentage} label="Overall Internship Progress" color="indigo" />
               </div>
-
-              <div className="grid grid-cols-2 gap-2.5 sm:gap-3 pt-2 text-xs">
-                <div className="p-2.5 sm:p-3 bg-slate-50 border border-slate-100 rounded-lg">
-                  <span className="text-slate-500 block text-[11px]">Tasks Progress</span>
-                  <span className="text-xs sm:text-sm font-bold text-slate-900 block mt-0.5">{`${activeInternship.completedTasks} / ${activeInternship.totalTasks} Tasks`}</span>
-                </div>
-                <div className="p-2.5 sm:p-3 bg-slate-50 border border-slate-100 rounded-lg">
-                  <span className="text-slate-500 block text-[11px]">Health Score</span>
-                  <span className="text-xs sm:text-sm font-bold text-emerald-600 block mt-0.5">{`${activeInternship.healthScore} / 100 (Optimal)`}</span>
-                </div>
-              </div>
-
-              <div className="pt-2 grid grid-cols-2 sm:flex sm:flex-wrap sm:justify-end gap-2">
-                <Link to="/student/tasks" className="w-full sm:w-auto">
-                  <Button variant="outline" size="sm" className="w-full sm:w-auto justify-center">
-                    <CheckSquare className="w-3.5 h-3.5 mr-1" /> View Tasks
-                  </Button>
-                </Link>
-                <Link to="/student/work-logs" className="w-full sm:w-auto">
-                  <Button variant="outline" size="sm" className="w-full sm:w-auto justify-center">
-                    <FileText className="w-3.5 h-3.5 mr-1" /> Work Logs
-                  </Button>
-                </Link>
-                <Link to="/student/internship" className="col-span-2 sm:col-span-1 w-full sm:w-auto">
-                  <Button variant="primary" size="sm" className="w-full sm:w-auto justify-center">
-                    My Internship <ArrowRight className="w-3.5 h-3.5 ml-1" />
-                  </Button>
-                </Link>
-              </div>
-            </div>
+            ) : (
+              <EmptyState
+                icon={<Compass className="w-6 h-6 text-slate-400" />}
+                title="No Active Internship Yet"
+                description="You haven't enrolled in an internship yet. Explore verified internship openings and apply to begin tracking attendance, tasks, and work logs."
+                action={
+                  <Link to="/student/internships">
+                    <Button variant="primary" size="sm">
+                      Browse Internships <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
+                    </Button>
+                  </Link>
+                }
+              />
+            )}
           </Card>
 
           {/* Applications Pipeline Summary Card */}
@@ -425,19 +530,28 @@ export const StudentDashboard: React.FC = () => {
                 </div>
               </div>
 
-              <div className="space-y-2">
-                {appSummary.recentApplications.map((app) => (
-                  <div key={app.id} className="p-3 bg-slate-50/80 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs border border-slate-100">
-                    <div className="min-w-0">
-                      <h4 className="font-semibold text-slate-800 truncate">{app.title}</h4>
-                      <p className="text-[11px] text-slate-500">{`${app.company} • Applied ${app.appliedDate}`}</p>
+              {appSummary.recentApplications.length > 0 ? (
+                <div className="space-y-2">
+                  {appSummary.recentApplications.map((app) => (
+                    <div key={app.id} className="p-3 bg-slate-50/80 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs border border-slate-100">
+                      <div className="min-w-0">
+                        <h4 className="font-semibold text-slate-800 truncate">{app.title}</h4>
+                        <p className="text-[11px] text-slate-500">{`${app.company} • Applied ${app.appliedDate}`}</p>
+                      </div>
+                      <div className="shrink-0 self-start sm:self-center">
+                        {getStatusBadge(app.status)}
+                      </div>
                     </div>
-                    <div className="shrink-0 self-start sm:self-center">
-                      {getStatusBadge(app.status)}
-                    </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="p-4 bg-slate-50 rounded-xl border border-dashed border-slate-200 text-center space-y-2">
+                  <p className="text-xs text-slate-500">You have not applied to any internships yet.</p>
+                  <Link to="/student/internships" className="inline-flex items-center text-xs font-semibold text-indigo-600 hover:text-indigo-700">
+                    Explore Open Internships <ArrowRight className="w-3.5 h-3.5 ml-1" />
+                  </Link>
+                </div>
+              )}
 
               <div className="pt-1 flex justify-end">
                 <Link to="/student/applications" className="w-full sm:w-auto">
@@ -476,26 +590,30 @@ export const StudentDashboard: React.FC = () => {
               <div className="p-3 bg-indigo-50/60 rounded-lg border border-indigo-100 space-y-1">
                 <div className="flex items-center space-x-1.5 text-indigo-900 font-semibold">
                   <Sparkles className="w-4 h-4 text-indigo-600" />
-                  <span>Skill-Gap Analysis</span>
+                  <span>Profile & Skill Readiness</span>
                 </div>
                 <p className="text-[11px] text-indigo-800 leading-relaxed">
-                  Your profile matches 85% of active Software Engineering requirements. Consider adding Docker and CI/CD basics to increase match score.
+                  {completionSummary.isComplete
+                    ? 'Your profile is 100% verified! Run AI Career Analysis to get personalized internship recommendations.'
+                    : `Your profile is ${completionSummary.percentage}% verified. Complete your skills and target career roles to unlock accurate AI matching.`}
                 </p>
               </div>
 
               <div className="p-3 bg-emerald-50/60 rounded-lg border border-emerald-100 space-y-1">
                 <div className="flex items-center space-x-1.5 text-emerald-900 font-semibold">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                  <span>Weekly Report Drafter</span>
+                  <span>Internship Activity</span>
                 </div>
                 <p className="text-[11px] text-emerald-800 leading-relaxed">
-                  4 work logs recorded this week. AI weekly report draft generation will be ready on Friday.
+                  {activeInternship
+                    ? `Currently active at ${activeInternship.companyName} with ${activeInternship.attendancePercentage}% attendance recorded.`
+                    : `You have ${appSummary.total} submitted application${appSummary.total === 1 ? '' : 's'}. Enroll in an internship to track work logs and milestones.`}
                 </p>
               </div>
 
-              <p className="text-[10px] text-slate-400 text-center italic pt-1">
-                Full AI module edge functions will connect in future phases.
-              </p>
+              <Link to="/student/ai-career" className="inline-flex items-center text-[11px] font-semibold text-indigo-600 hover:text-indigo-700 pt-1">
+                Open AI Career Studio <ArrowRight className="w-3 h-3 ml-1" />
+              </Link>
             </div>
           </Card>
         </div>

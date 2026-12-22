@@ -1,17 +1,14 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { PageHeader, Card, Badge, Button, Alert } from '@/components';
-import { mockActiveInternshipData } from '@/features/internships/data/mockActiveInternship';
+import { PageHeader, Card, Badge, Button, Alert, EmptyState } from '@/components';
 import {
-  mockAttendanceHistory,
   calculateAttendanceMetrics,
   type AttendanceRecord,
 } from './data/mockAttendance';
-import { initialMockTasks, initialMockWorkLogs } from '@/features/tasks/data/mockTasks';
 import { AttendanceSummary } from './components/AttendanceSummary';
 import { AttendanceCalendar } from './components/AttendanceCalendar';
 import { AttendanceHistory } from './components/AttendanceHistory';
 import { GeoCameraModal, type GeoLocationCoords } from './components/GeoCameraModal';
-import { CheckSquare, FileText, LogIn, LogOut, CheckCircle2, ArrowRight } from 'lucide-react';
+import { CheckSquare, FileText, LogIn, LogOut, CheckCircle2, ArrowRight, Compass } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import {
   fetchStudentAttendanceBackend,
@@ -29,9 +26,10 @@ export const AttendancePage: React.FC = () => {
   const [activeInternship, setActiveInternship] = useState<ActiveStudentInternshipRecord | null>(null);
   const [tasks, setTasks] = useState<StudentTaskRecord[]>([]);
   const [workLogs, setWorkLogs] = useState<StudentWorkLogRecord[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const [history, setHistory] = useState<AttendanceRecord[]>(mockAttendanceHistory);
+  const [history, setHistory] = useState<AttendanceRecord[]>([]);
   const [todayState, setTodayState] = useState<'not_checked_in' | 'checked_in' | 'completed'>('not_checked_in');
   const [checkInTime, setCheckInTime] = useState<string | null>(null);
   const [checkOutTime, setCheckOutTime] = useState<string | null>(null);
@@ -55,7 +53,12 @@ export const AttendancePage: React.FC = () => {
           } else if (todayRec.checkInTime) {
             setTodayState('checked_in');
             setCheckInTime(new Date(todayRec.checkInTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+            setCheckOutTime(null);
           }
+        } else {
+          setTodayState('not_checked_in');
+          setCheckInTime(null);
+          setCheckOutTime(null);
         }
 
         const mapped: AttendanceRecord[] = remoteRecords.map((r: any) => {
@@ -65,9 +68,9 @@ export const AttendancePage: React.FC = () => {
             date: r.attendanceDate,
             day: isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-US', { weekday: 'short' }),
             status: r.status as any,
-            checkIn: r.checkInTime ? new Date(r.checkInTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '09:00 AM',
-            checkOut: r.checkOutTime ? new Date(r.checkOutTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '05:00 PM',
-            workingHours: r.workingHours || '8.0 hrs',
+            checkIn: r.checkInTime ? new Date(r.checkInTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '-',
+            checkOut: r.checkOutTime ? new Date(r.checkOutTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '-',
+            workingHours: r.workingHours || '-',
             checkInPhotoUrl: r.checkInPhotoUrl,
             checkInLat: r.checkInLat,
             checkInLng: r.checkInLng,
@@ -78,29 +81,44 @@ export const AttendancePage: React.FC = () => {
           };
         });
         setHistory(mapped);
+      } else {
+        setHistory([]);
+        setTodayState('not_checked_in');
+        setCheckInTime(null);
+        setCheckOutTime(null);
       }
     } catch (err) {
       console.warn('[AttendancePage] Failed to load attendance:', err);
+      setHistory([]);
     }
   };
 
   useEffect(() => {
-    loadAttendance();
-    fetchActiveStudentInternshipBackend().then((active) => {
-      if (active) setActiveInternship(active);
-    }).catch(() => null);
-    fetchStudentTasksBackend().then((t) => {
-      if (t?.length) setTasks(t);
-    }).catch(() => null);
-    fetchStudentWorkLogsBackend().then((w) => {
-      if (w?.length) setWorkLogs(w);
-    }).catch(() => null);
+    let isMounted = true;
+    const initLoad = async () => {
+      try {
+        const [active, taskList, logList] = await Promise.all([
+          fetchActiveStudentInternshipBackend().catch(() => null),
+          fetchStudentTasksBackend().catch(() => []),
+          fetchStudentWorkLogsBackend().catch(() => []),
+          loadAttendance(),
+        ]);
+        if (!isMounted) return;
+        setActiveInternship(active);
+        setTasks(Array.isArray(taskList) ? taskList : []);
+        setWorkLogs(Array.isArray(logList) ? logList : []);
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    };
+    initLoad();
 
     const handleFocus = () => {
       loadAttendance();
     };
     window.addEventListener('focus', handleFocus);
     return () => {
+      isMounted = false;
       window.removeEventListener('focus', handleFocus);
     };
   }, []);
@@ -145,40 +163,64 @@ export const AttendancePage: React.FC = () => {
   const attendanceMetrics = useMemo(() => calculateAttendanceMetrics(history), [history]);
 
   const taskMetrics = useMemo(() => {
-    if (tasks.length > 0) {
-      const total = tasks.length;
-      const inProgress = tasks.filter((t) => t.status === 'in_progress' || t.status === 'In Progress').length;
-      const completed = tasks.filter((t) => t.status === 'completed' || t.status === 'Completed' || t.completed).length;
-      const pendingBlocked = tasks.filter((t) => t.status === 'assigned' || t.status === 'To Do' || t.status === 'Blocked').length;
-      return { total, inProgress, completed, pendingBlocked };
-    }
-    const total = initialMockTasks.length;
-    const inProgress = initialMockTasks.filter((t) => t.status === 'In Progress').length;
-    const completed = initialMockTasks.filter((t) => t.status === 'Completed').length;
-    const pendingBlocked = initialMockTasks.filter((t) => t.status === 'To Do' || t.status === 'Blocked').length;
+    const total = tasks.length;
+    const inProgress = tasks.filter((t) => t.status === 'in_progress' || t.status === 'In Progress').length;
+    const completed = tasks.filter((t) => t.status === 'completed' || t.status === 'Completed' || t.completed).length;
+    const pendingBlocked = tasks.filter((t) => t.status === 'assigned' || t.status === 'To Do' || t.status === 'Blocked').length;
     return { total, inProgress, completed, pendingBlocked };
   }, [tasks]);
 
   const workLogMetrics = useMemo(() => {
-    if (workLogs.length > 0) {
-      const totalHours = workLogs.reduce((acc, curr) => acc + curr.hoursWorked, 0);
-      const loggedDays = workLogs.length;
-      const currentWeekHours = workLogs.slice(0, 5).reduce((acc, curr) => acc + curr.hoursWorked, 0);
-      const avgHoursPerDay = loggedDays > 0 ? (totalHours / loggedDays).toFixed(1) : '0';
-      return { totalHours, currentWeekHours, avgHoursPerDay, loggedDays };
-    }
-    const totalHours = initialMockWorkLogs.reduce((acc, curr) => acc + curr.hoursWorked, 0);
-    const loggedDays = initialMockWorkLogs.length;
-    const currentWeekHours = initialMockWorkLogs.slice(0, 5).reduce((acc, curr) => acc + curr.hoursWorked, 0);
+    const totalHours = workLogs.reduce((acc, curr) => acc + Number(curr.hoursWorked || 0), 0);
+    const loggedDays = workLogs.length;
+    const currentWeekHours = workLogs.slice(0, 5).reduce((acc, curr) => acc + Number(curr.hoursWorked || 0), 0);
     const avgHoursPerDay = loggedDays > 0 ? (totalHours / loggedDays).toFixed(1) : '0';
     return { totalHours, currentWeekHours, avgHoursPerDay, loggedDays };
   }, [workLogs]);
 
+  if (loading) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="Attendance & Check-in Tracker"
+          description="Log daily check-ins, verify shift hours, and monitor cumulative internship attendance compliance."
+        />
+        <div className="p-12 text-center flex flex-col items-center justify-center space-y-3">
+          <div className="w-8 h-8 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+          <span className="text-xs text-slate-500 font-medium">Loading attendance records...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!activeInternship) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="Attendance & Check-in Tracker"
+          description="Log daily check-ins, verify shift hours, and monitor cumulative internship attendance compliance."
+        />
+        <EmptyState
+          icon={<Compass className="w-6 h-6 text-slate-400" />}
+          title="No Active Internship Yet"
+          description="Attendance tracking unlocks once you apply and get enrolled in an active internship."
+          action={
+            <Link to="/student/internships">
+              <Button variant="primary" size="sm">
+                Browse Internships
+              </Button>
+            </Link>
+          }
+        />
+      </div>
+    );
+  }
+
   const displayInternship = {
-    internshipId: activeInternship?.assignmentId || mockActiveInternshipData.internshipId,
-    internshipTitle: activeInternship?.title || mockActiveInternshipData.internshipTitle,
-    companyName: activeInternship?.companyName || mockActiveInternshipData.companyName,
-    mentorName: activeInternship?.mentorName || mockActiveInternshipData.mentorName,
+    internshipId: activeInternship.assignmentId || activeInternship.internshipId,
+    internshipTitle: activeInternship.title,
+    companyName: activeInternship.companyName,
+    mentorName: activeInternship.mentorName,
   };
 
   return (
