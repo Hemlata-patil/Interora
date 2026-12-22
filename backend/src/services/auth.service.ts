@@ -224,13 +224,13 @@ export async function register(payload: RegisterPayload): Promise<AuthResult> {
         }
       }
 
-      // Create StudentProfile with sensible defaults aligned with 35-model schema
+      // Create StudentProfile with real provided values (avoid prefilling mock course defaults)
       await tx.studentProfile.create({
         data: {
           id: newProfile.id,
           studentId: payload.studentId || `STU-${newProfile.id.substring(0, 8).toUpperCase()}`,
           departmentId,
-          course: payload.course || 'B.Tech Computer Science',
+          course: payload.course ?? '',
           batchYear: '2026',
           batchDivision: 'CS1',
           currentSemester: '6th Semester',

@@ -244,7 +244,7 @@ async function computeReadinessMetrics(studentId: string) {
   }
 
   // ── Dimension 1: Skill Score (0-100) ───────────────────────────────────────
-  let cgpaPct = 70; // baseline if null
+  let cgpaPct = 0;
   if (student.cgpa !== null) {
     const cgpaNum = Number(student.cgpa);
     if (cgpaNum > 4.0) {
@@ -255,14 +255,14 @@ async function computeReadinessMetrics(studentId: string) {
   }
 
   const skillCount = student.skills.length;
-  let skillsBreadthPct = 25;
+  let skillsBreadthPct = 0;
   if (skillCount >= 5) skillsBreadthPct = 100;
   else if (skillCount === 4) skillsBreadthPct = 85;
   else if (skillCount === 3) skillsBreadthPct = 70;
-  else if (skillCount === 2) skillsBreadthPct = 55;
-  else if (skillCount === 1) skillsBreadthPct = 40;
+  else if (skillCount === 2) skillsBreadthPct = 50;
+  else if (skillCount === 1) skillsBreadthPct = 25;
 
-  let learningProgressPct = 65; // baseline
+  let learningProgressPct = 0;
   if (student.learningProgress.length > 0) {
     const sumPct = student.learningProgress.reduce((sum, p) => sum + p.progressPercent, 0);
     const avgPct = sumPct / student.learningProgress.length;
@@ -331,19 +331,19 @@ async function computeReadinessMetrics(studentId: string) {
   const attendanceScore =
     totalAttendance > 0
       ? Math.min(100, Math.max(0, (attendancePoints / totalAttendance) * 100))
-      : 80;
+      : 0;
 
   const taskScore =
     totalTasks > 0
       ? Math.min(100, Math.max(0, (taskPoints / totalTasks) * 100))
-      : 75;
+      : 0;
 
   const milestoneScore =
     totalMilestones > 0
       ? Math.min(100, Math.max(0, (milestonePoints / totalMilestones) * 100))
-      : 80;
+      : 0;
 
-  let workLogScore = 75;
+  let workLogScore = 0;
   if (totalWorkLogs > 0) {
     const avgDailyHours = totalHours / totalWorkLogs;
     const hoursRatio = Math.min(1.0, avgDailyHours / 8.0);
@@ -378,12 +378,14 @@ async function computeReadinessMetrics(studentId: string) {
   if (totalEvaluations > 0) {
     const avgRating = sumOverallRatings / totalEvaluations; // 1.0 to 5.0
     evaluationScore = Math.min(100, Math.max(0, Math.round((avgRating / 5.0) * 100)));
-  } else {
-    // If no formal evaluation is completed yet, derive proxy from tasks and attendance
+  } else if (totalAttendance > 0 || totalTasks > 0) {
+    // Only derive proxy from tasks/attendance when real operational records exist
     evaluationScore = Math.min(
       100,
       Math.max(0, Math.round(0.50 * attendanceScore + 0.50 * taskScore))
     );
+  } else {
+    evaluationScore = 0;
   }
 
   // ── Overall Composite Placement Readiness Score ───────────────────────────
@@ -457,7 +459,10 @@ async function computeReadinessMetrics(studentId: string) {
 
   const recommendations: StructuredRecommendations = {
     summary,
-    strengths: strengths.length > 0 ? strengths : ['Active internship enrollment and baseline course progress.'],
+    strengths:
+      strengths.length > 0
+        ? strengths
+        : ['Profile initialized — add technical skills and complete onboarding to build placement readiness.'],
     areasToImprove: areasToImprove.length > 0 ? areasToImprove : ['Continue maintaining high performance standards.'],
     recommendedActions: recommendedActions.length > 0 ? recommendedActions : ['Prepare corporate portfolio and resume for upcoming campus placement drives.'],
     readinessTier,
@@ -565,6 +570,28 @@ export async function getLatestPlacementReadiness(studentId: string, user: UserC
 
   if (!snapshot) {
     throw new AppError(404, 'No placement readiness snapshot found for this student. Calculate one first.');
+  }
+
+  // Recompute against live operational/profile records so stale cached snapshots stay accurate
+  const fresh = await computeReadinessMetrics(studentId);
+  if (
+    snapshot.readinessScore !== fresh.readinessScore ||
+    snapshot.skillScore !== fresh.skillScore ||
+    snapshot.internshipScore !== fresh.internshipScore ||
+    snapshot.evaluationScore !== fresh.evaluationScore
+  ) {
+    return prisma.placementReadinessSnapshot.update({
+      where: { id: snapshot.id },
+      data: {
+        readinessScore: fresh.readinessScore,
+        skillScore: fresh.skillScore,
+        internshipScore: fresh.internshipScore,
+        evaluationScore: fresh.evaluationScore,
+        recommendations: fresh.recommendations,
+        computedAt: new Date(),
+      },
+      select: SNAPSHOT_DETAIL_SELECT,
+    });
   }
 
   return snapshot;
