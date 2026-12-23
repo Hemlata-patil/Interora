@@ -1,11 +1,22 @@
 import { Request, Response, NextFunction } from 'express';
 import * as hodService from '../services/hod.service';
+import { requireActiveInstituteId } from '../middleware/auth.middleware';
+import { strongPasswordSchema } from '../validators/auth.validators';
+import { AppError } from '../middleware/errorHandler';
 import type { ApiSuccess } from '../types';
-import { AppRole } from '@prisma/client';
 
 function shouldRefresh(req: Request): boolean {
   const val = req.query.refresh;
   return val === 'true' || val === '1';
+}
+
+async function resolveHodContext(req: Request): Promise<{ hodId: string; instituteId: string }> {
+  const hodId = req.user?.id;
+  if (!hodId) {
+    throw new AppError(401, 'Unauthorized');
+  }
+  const instituteId = await requireActiveInstituteId(req.user);
+  return { hodId, instituteId };
 }
 
 export async function getDashboardOverviewController(
@@ -14,9 +25,8 @@ export async function getDashboardOverviewController(
   next: NextFunction
 ): Promise<void> {
   try {
-    const hodId = req.user?.id;
-    if (!hodId) throw new Error('Unauthorized');
-    const data = await hodService.getDashboardOverview(hodId, shouldRefresh(req));
+    const { hodId, instituteId } = await resolveHodContext(req);
+    const data = await hodService.getDashboardOverview(hodId, instituteId, shouldRefresh(req));
     res.status(200).json({ success: true, data });
   } catch (err) {
     next(err);
@@ -29,9 +39,8 @@ export async function getDashboardController(
   next: NextFunction
 ): Promise<void> {
   try {
-    const hodId = req.user?.id;
-    if (!hodId) throw new Error('Unauthorized');
-    const data = await hodService.getDashboardMetrics(hodId, shouldRefresh(req));
+    const { hodId, instituteId } = await resolveHodContext(req);
+    const data = await hodService.getDashboardMetrics(hodId, instituteId, shouldRefresh(req));
     res.status(200).json({ success: true, data });
   } catch (err) {
     next(err);
@@ -44,9 +53,8 @@ export async function getFacultyController(
   next: NextFunction
 ): Promise<void> {
   try {
-    const hodId = req.user?.id;
-    if (!hodId) throw new Error('Unauthorized');
-    const data = await hodService.getDepartmentFaculty(hodId, shouldRefresh(req));
+    const { hodId, instituteId } = await resolveHodContext(req);
+    const data = await hodService.getDepartmentFaculty(hodId, instituteId, shouldRefresh(req));
     res.status(200).json({ success: true, data });
   } catch (err) {
     next(err);
@@ -59,9 +67,8 @@ export async function getStudentsController(
   next: NextFunction
 ): Promise<void> {
   try {
-    const hodId = req.user?.id;
-    if (!hodId) throw new Error('Unauthorized');
-    const data = await hodService.getDepartmentStudents(hodId, shouldRefresh(req));
+    const { hodId, instituteId } = await resolveHodContext(req);
+    const data = await hodService.getDepartmentStudents(hodId, instituteId, shouldRefresh(req));
     res.status(200).json({ success: true, data });
   } catch (err) {
     next(err);
@@ -74,16 +81,15 @@ export async function assignFacultyController(
   next: NextFunction
 ): Promise<void> {
   try {
-    const hodId = req.user?.id;
-    if (!hodId) throw new Error('Unauthorized');
+    const { hodId, instituteId } = await resolveHodContext(req);
     const { studentId, facultyId } = req.body;
-    
+
     if (!studentId || !facultyId) {
-      res.status(400).json({ success: false, error: { code: 400, message: 'Missing studentId or facultyId' }});
+      res.status(400).json({ success: false, error: { code: 400, message: 'Missing studentId or facultyId' } });
       return;
     }
-    
-    const data = await hodService.assignFacultyToStudent(hodId, studentId, facultyId);
+
+    const data = await hodService.assignFacultyToStudent(hodId, instituteId, studentId, facultyId);
     res.status(200).json({ success: true, message: 'Faculty assigned successfully.', data });
   } catch (err) {
     next(err);
@@ -96,22 +102,21 @@ export async function bulkAssignFacultyController(
   next: NextFunction
 ): Promise<void> {
   try {
-    const hodId = req.user?.id;
-    if (!hodId) throw new Error('Unauthorized');
+    const { hodId, instituteId } = await resolveHodContext(req);
     const { studentIds, facultyId, reassignExisting } = req.body;
 
     if (!Array.isArray(studentIds) || studentIds.length === 0 || !facultyId) {
       res.status(400).json({
         success: false,
-        error: { code: 400, message: 'Missing or invalid studentIds array or facultyId' }
+        error: { code: 400, message: 'Missing or invalid studentIds array or facultyId' },
       });
       return;
     }
 
-    const data = await hodService.bulkAssignFacultyToStudents(hodId, {
+    const data = await hodService.bulkAssignFacultyToStudents(hodId, instituteId, {
       studentIds,
       facultyId,
-      reassignExisting: Boolean(reassignExisting)
+      reassignExisting: Boolean(reassignExisting),
     });
 
     res.status(200).json({ success: true, message: data.message, data });
@@ -126,31 +131,34 @@ export async function createFacultyController(
   next: NextFunction
 ): Promise<void> {
   try {
-    const hodId = req.user?.id;
-    if (!hodId) throw new Error('Unauthorized');
-    
+    const { hodId, instituteId } = await resolveHodContext(req);
+
     const { name, email, designation, phone, password } = req.body;
     if (!name || !email) {
-      res.status(400).json({ success: false, error: { code: 400, message: 'Missing name or email' }});
+      res.status(400).json({ success: false, error: { code: 400, message: 'Missing name or email' } });
       return;
     }
 
-    if (!password || typeof password !== 'string' || password.length < 8) {
+    const passwordCheck = strongPasswordSchema.safeParse(password);
+    if (!passwordCheck.success) {
       res.status(400).json({
         success: false,
-        error: { code: 400, message: 'Password is required and must be at least 8 characters long.' }
+        error: {
+          code: 400,
+          message: passwordCheck.error.issues[0]?.message || 'A strong password is required.',
+        },
       });
       return;
     }
-    
-    const data = await hodService.createDepartmentFaculty(hodId, {
+
+    const data = await hodService.createDepartmentFaculty(hodId, instituteId, {
       name,
       email,
       designation,
       phone,
-      password
+      password: passwordCheck.data,
     });
-    
+
     res.status(201).json({ success: true, message: 'Faculty created successfully', data });
   } catch (err) {
     next(err);
@@ -163,18 +171,17 @@ export async function deactivateFacultyController(
   next: NextFunction
 ): Promise<void> {
   try {
-    const hodId = req.user?.id;
-    if (!hodId) throw new Error('Unauthorized');
-    
+    const { hodId, instituteId } = await resolveHodContext(req);
+
     const facultyId = String(req.params.id);
     const { status } = req.body;
-    
+
     if (status !== 'active' && status !== 'inactive') {
-      res.status(400).json({ success: false, error: { code: 400, message: 'Invalid status' }});
+      res.status(400).json({ success: false, error: { code: 400, message: 'Invalid status' } });
       return;
     }
-    
-    const data = await hodService.updateFacultyStatus(hodId, facultyId, status);
+
+    const data = await hodService.updateFacultyStatus(hodId, instituteId, facultyId, status);
     res.status(200).json({ success: true, message: 'Faculty status updated successfully', data });
   } catch (err) {
     next(err);
@@ -187,9 +194,8 @@ export async function getInternshipsController(
   next: NextFunction
 ): Promise<void> {
   try {
-    const hodId = req.user?.id;
-    if (!hodId) throw new Error('Unauthorized');
-    const data = await hodService.getDepartmentInternships(hodId, shouldRefresh(req));
+    const { hodId, instituteId } = await resolveHodContext(req);
+    const data = await hodService.getDepartmentInternships(hodId, instituteId, shouldRefresh(req));
     res.status(200).json({ success: true, data });
   } catch (err) {
     next(err);
@@ -202,9 +208,8 @@ export async function getProgressController(
   next: NextFunction
 ): Promise<void> {
   try {
-    const hodId = req.user?.id;
-    if (!hodId) throw new Error('Unauthorized');
-    const data = await hodService.getDepartmentStudentProgress(hodId, shouldRefresh(req));
+    const { hodId, instituteId } = await resolveHodContext(req);
+    const data = await hodService.getDepartmentStudentProgress(hodId, instituteId, shouldRefresh(req));
     res.status(200).json({ success: true, data });
   } catch (err) {
     next(err);

@@ -8,7 +8,15 @@
 
 // ── User / Auth ───────────────────────────────────────────────────────────────
 
-export type UserRole = 'student' | 'faculty' | 'company' | 'mentor' | 'admin' | 'hod';
+export type UserRole =
+  | 'student'
+  | 'faculty'
+  | 'company'
+  | 'mentor'
+  | 'admin'
+  | 'hod'
+  | 'tpo'
+  | 'super_admin';
 
 export type AccountStatus = 'pending' | 'active' | 'inactive' | 'suspended';
 
@@ -22,6 +30,7 @@ export interface JwtPayload {
   sub: string;        // profile UUID
   email: string;
   role: UserRole;
+  tokenVersion?: number;
   iat?: number;
   exp?: number;
 }
@@ -34,6 +43,17 @@ export interface AuthenticatedUser {
   id: string;
   email: string;
   role: UserRole;
+  instituteId?: string | null;
+}
+
+/**
+ * Isolated authenticated Super Admin principal attached exclusively to req.superAdmin
+ * by superAdminAuth.middleware.ts.
+ */
+export interface AuthenticatedSuperAdmin {
+  id: string;
+  email: string;
+  role: 'super_admin';
 }
 
 // ── API Response shapes ───────────────────────────────────────────────────────

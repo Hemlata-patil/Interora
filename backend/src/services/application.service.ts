@@ -305,6 +305,10 @@ export async function createApplication(input: CreateApplicationInput, studentId
  * - Admin can view any application
  */
 export async function getApplicationById(id: string, user: UserContext) {
+  if (user.role !== 'student' && user.role !== 'company' && user.role !== 'admin') {
+    throw new AppError(403, 'You are not authorized to view this application.');
+  }
+
   const application = await prisma.studentApplication.findUnique({
     where: { id },
     select: APPLICATION_DETAIL_SELECT,
@@ -314,15 +318,25 @@ export async function getApplicationById(id: string, user: UserContext) {
     throw new AppError(404, 'Application not found.');
   }
 
-  if (user.role === 'student' && application.studentId !== user.id) {
-    throw new AppError(404, 'Application not found.');
+  if (user.role === 'student') {
+    if (application.studentId !== user.id) {
+      throw new AppError(404, 'Application not found.');
+    }
+    return application;
   }
 
-  if (user.role === 'company' && application.internship.companyId !== user.id) {
-    throw new AppError(403, 'You are not authorized to view applications for another company.');
+  if (user.role === 'company') {
+    if (application.internship.companyId !== user.id) {
+      throw new AppError(403, 'You are not authorized to view applications for another company.');
+    }
+    return application;
   }
 
-  return application;
+  if (user.role === 'admin') {
+    return application;
+  }
+
+  throw new AppError(403, 'You are not authorized to view this application.');
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -335,6 +349,10 @@ export async function getApplicationById(id: string, user: UserContext) {
  * Company can view only its own posting's applications; admin can view any.
  */
 export async function getPostingApplications(postingId: string, user: UserContext) {
+  if (user.role !== 'company' && user.role !== 'admin') {
+    throw new AppError(403, 'You are not authorized to view applications for this posting.');
+  }
+
   const posting = await prisma.internshipPosting.findUnique({
     where: { id: postingId },
     select: { id: true, companyId: true, title: true },
@@ -425,6 +443,10 @@ export async function updateApplicationStatus(
   input: UpdateApplicationStatusInput,
   user: UserContext
 ) {
+  if (user.role !== 'company' && user.role !== 'admin') {
+    throw new AppError(403, 'You are not authorized to update application statuses.');
+  }
+
   const application = await prisma.studentApplication.findUnique({
     where: { id },
     select: {

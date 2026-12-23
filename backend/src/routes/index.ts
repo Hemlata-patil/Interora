@@ -2,6 +2,9 @@ import { Router } from 'express';
 import healthRouter from './health.routes';
 import aiCareerRouter from './aiCareer.routes';
 import authRouter from './auth.routes';
+import superAdminAuthRouter from './superAdminAuth.routes';
+import superAdminRouter from './superAdmin.routes';
+import institutePublicRouter from './institutePublic.routes';
 import departmentRouter from './department.routes';
 import postingRouter from './posting.routes';
 import applicationRouter from './application.routes';
@@ -46,6 +49,13 @@ router.use('/health', healthRouter);
 
 // ── Phase 1: Authentication ───────────────────────────────────────────────────
 router.use('/auth', authRouter);
+
+// ── Isolated Super Admin Authentication & Overview Routes ─────────────────────
+router.use('/super-admin/auth', superAdminAuthRouter);
+router.use('/super-admin', superAdminRouter);
+
+// ── Public active-institute discovery (registration) ─────────────────────────
+router.use('/institutes', institutePublicRouter);
 
 // ── Department management ─────────────────────────────────────────────────────
 router.use('/departments', departmentRouter);

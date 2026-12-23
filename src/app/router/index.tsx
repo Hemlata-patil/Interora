@@ -4,7 +4,16 @@ import { LandingPage } from '@/pages/LandingPage';
 import { LoginPage } from '@/pages/LoginPage';
 import { RegisterPage } from '@/pages/RegisterPage';
 import { VerifyCertificatePage } from '@/pages/VerifyCertificatePage';
-import { StudentLayout, FacultyLayout, CompanyLayout, AdminLayout, MentorLayout, HodLayout } from '@/app/layouts/RoleLayouts';
+import { StudentLayout, FacultyLayout, CompanyLayout, AdminLayout, MentorLayout, HodLayout, SuperAdminLayout } from '@/app/layouts/RoleLayouts';
+import { SuperAdminDashboard } from '@/features/superAdmin/SuperAdminDashboard';
+import { InstituteManagementPage } from '@/features/superAdmin/InstituteManagementPage';
+import { TpoManagementPage } from '@/features/superAdmin/TpoManagementPage';
+import { GlobalCompaniesPage } from '@/features/superAdmin/GlobalCompaniesPage';
+import { UserManagementPage } from '@/features/superAdmin/UserManagementPage';
+import { RolesGovernancePage } from '@/features/superAdmin/RolesGovernancePage';
+import { SuperAdminAuditLogsPage } from '@/features/superAdmin/SuperAdminAuditLogsPage';
+import { SuperAdminSettingsPage } from '@/features/superAdmin/SuperAdminSettingsPage';
+import { ReportsAnalyticsPage } from '@/features/superAdmin/ReportsAnalyticsPage';
 
 import { StudentDashboard } from '@/features/student/StudentDashboard';
 import { StudentProfile } from '@/features/student/StudentProfile';
@@ -199,6 +208,23 @@ const router = createBrowserRouter([
       { path: 'progress', element: <HodProgress /> },
       { path: 'internships', element: <HodInternships /> },
       { path: 'profile', element: <HodProfile /> },
+    ],
+  },
+
+  // Super Admin Routes Group (Isolated Protected Layout — no public login route)
+  {
+    path: '/super-admin',
+    element: <SuperAdminLayout />,
+    children: [
+      { index: true, element: <SuperAdminDashboard /> },
+      { path: 'institutes', element: <InstituteManagementPage /> },
+      { path: 'tpos', element: <TpoManagementPage /> },
+      { path: 'companies', element: <GlobalCompaniesPage /> },
+      { path: 'users', element: <UserManagementPage /> },
+      { path: 'roles', element: <RolesGovernancePage /> },
+      { path: 'audit-logs', element: <SuperAdminAuditLogsPage /> },
+      { path: 'settings', element: <SuperAdminSettingsPage /> },
+      { path: 'reports', element: <ReportsAnalyticsPage /> },
     ],
   },
 

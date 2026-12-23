@@ -1,6 +1,8 @@
 import React from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { logoutUserBackend } from '@/services/api/backendService';
+import { logoutSuperAdminBackend } from '@/services/api/superAdminService';
+import type { UserRole } from '@/types';
 import {
   Compass,
   Briefcase,
@@ -24,6 +26,7 @@ import {
   Building2,
   Clock,
   CheckCircle2,
+  Settings,
 } from 'lucide-react';
 import interoraLogo from '@/assets/interora_logo.png';
 import { LogoBrand } from './LogoBrand';
@@ -38,7 +41,7 @@ export interface NavItem {
 }
 
 export interface SidebarProps {
-  role?: 'student' | 'faculty' | 'company' | 'mentor' | 'admin' | 'hod';
+  role?: UserRole;
   userEmail?: string;
   userName?: string;
   avatarUrl?: string | null;
@@ -66,6 +69,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const handleLogout = async (e: React.MouseEvent) => {
     e.preventDefault();
+    if (role === 'super_admin') {
+      await logoutSuperAdminBackend();
+      navigate('/');
+      return;
+    }
     await logoutUserBackend();
     navigate('/login');
   };
@@ -440,6 +448,64 @@ export const Sidebar: React.FC<SidebarProps> = ({
           },
         ];
 
+      case 'super_admin':
+        return [
+          {
+            label: 'Group Overview',
+            path: '/super-admin',
+            icon: LayoutDashboard,
+            group: 'Overview',
+          },
+          {
+            label: 'Institutes',
+            path: '/super-admin/institutes',
+            icon: Building2,
+            group: 'Group Management',
+          },
+          {
+            label: 'TPO Management',
+            path: '/super-admin/tpos',
+            icon: GraduationCap,
+            group: 'Group Management',
+          },
+          {
+            label: 'Global Companies',
+            path: '/super-admin/companies',
+            icon: Briefcase,
+            group: 'Group Management',
+          },
+          {
+            label: 'Platform Users',
+            path: '/super-admin/users',
+            icon: Users,
+            group: 'Governance',
+          },
+          {
+            label: 'Roles & Access',
+            path: '/super-admin/roles',
+            icon: ShieldCheck,
+            group: 'Governance',
+          },
+          {
+            label: 'Audit Logs',
+            path: '/super-admin/audit-logs',
+            icon: FileText,
+            group: 'Governance',
+          },
+          {
+            label: 'Platform Settings',
+            path: '/super-admin/settings',
+            icon: Settings,
+            group: 'Governance',
+          },
+          {
+            label: 'Reports & Analytics',
+            path: '/super-admin/reports',
+            icon: BarChart3,
+            group: 'Insights',
+          },
+        ];
+
       default:
         return [];
     }
@@ -490,7 +556,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               Active Role
             </span>
             <span className="font-bold text-slate-800 capitalize">
-              {role} Portal
+              {role === 'super_admin' ? 'Super Admin Console' : `${role} Portal`}
             </span>
           </div>
 
@@ -513,6 +579,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 item.path !== '/mentor' &&
                 item.path !== '/admin' &&
                 item.path !== '/hod' &&
+                item.path !== '/super-admin' &&
                 location.pathname.startsWith(`${item.path}/`));
 
             return (

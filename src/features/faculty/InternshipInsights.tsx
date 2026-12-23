@@ -123,7 +123,7 @@ export const InternshipInsights: React.FC = () => {
           email: student.studentEmail || student.email || `${studentId.toLowerCase()}@college.edu`,
           role: student.internshipTitle || student.role || 'Intern',
           company: student.companyName || student.company || 'Host Organization',
-          department: student.department || 'CSE',
+          department: student.department || 'Unassigned',
           batchYear: student.batchYear || '2025',
           attendancePct,
           progressPercentage,

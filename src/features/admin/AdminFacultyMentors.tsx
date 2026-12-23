@@ -19,9 +19,10 @@ import {
 import {
   registerFacultyMentorBackend,
   fetchFacultyMentorsBackend,
+  fetchDepartmentsBackend,
   deleteFacultyMentorBackend,
   updateFacultyMentorBackend,
-  type FacultyRegistrationInput,
+  type DepartmentRecord,
   type FacultyMentorRecord,
 } from '@/services/api/backendService';
 
@@ -37,7 +38,6 @@ export const initialFacultyMentors: FacultyMentorRecord[] = [
     department: 'CSE',
     batch: 'CS1',
     designation: 'Professor & Head',
-    tempPassword: 'password@123',
     assignedStudentCount: 22,
     status: 'Active',
   },
@@ -50,7 +50,6 @@ export const initialFacultyMentors: FacultyMentorRecord[] = [
     department: 'CSE',
     batch: 'CS2',
     designation: 'Associate Professor',
-    tempPassword: 'password@123',
     assignedStudentCount: 19,
     status: 'Active',
   },
@@ -63,7 +62,6 @@ export const initialFacultyMentors: FacultyMentorRecord[] = [
     department: 'CSE',
     batch: 'CS3',
     designation: 'Assistant Professor',
-    tempPassword: 'password@123',
     assignedStudentCount: 17,
     status: 'Active',
   },
@@ -76,7 +74,6 @@ export const initialFacultyMentors: FacultyMentorRecord[] = [
     department: 'CSE',
     batch: 'CS4',
     designation: 'Assistant Professor',
-    tempPassword: 'password@123',
     assignedStudentCount: 20,
     status: 'Active',
   },
@@ -84,6 +81,7 @@ export const initialFacultyMentors: FacultyMentorRecord[] = [
 
 export const AdminFacultyMentors: React.FC = () => {
   const [mentors, setMentors] = useState<FacultyMentorRecord[]>(initialFacultyMentors);
+  const [departments, setDepartments] = useState<DepartmentRecord[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [deptFilter, setDeptFilter] = useState('ALL');
   const [batchFilter, setBatchFilter] = useState('ALL');
@@ -100,7 +98,8 @@ export const AdminFacultyMentors: React.FC = () => {
     name: '',
     email: '',
     facultyId: '',
-    department: 'CSE' as 'CSE' | 'IT' | 'AIML' | 'ECE',
+    departmentId: '',
+    department: '',
     batch: 'CS1' as BatchDivision,
     designation: 'Assistant Professor',
     phone: '',
@@ -109,9 +108,12 @@ export const AdminFacultyMentors: React.FC = () => {
   });
 
   const loadMentors = async () => {
-    const remote = await fetchFacultyMentorsBackend();
+    const [remote, depts] = await Promise.all([
+      fetchFacultyMentorsBackend(),
+      fetchDepartmentsBackend(),
+    ]);
+    setDepartments(depts);
     if (remote && remote.length > 0) {
-      // Merge remote with initial default mentors to guarantee persistent presence
       const remoteIds = new Set(remote.map((r) => r.id));
       const combined = [...remote, ...initialFacultyMentors.filter((m) => !remoteIds.has(m.id))];
       setMentors(combined);
@@ -144,15 +146,17 @@ export const AdminFacultyMentors: React.FC = () => {
 
   const handleOpenCreateModal = () => {
     setEditingMentor(null);
+    const defaultDept = departments[0];
     setFormData({
       name: '',
       email: '',
       facultyId: `FAC-${Math.floor(800 + Math.random() * 90)}`,
-      department: 'CSE',
+      departmentId: defaultDept?.id || '',
+      department: defaultDept?.code || '',
       batch: 'CS1',
       designation: 'Assistant Professor',
       phone: '',
-      tempPassword: 'faculty@123',
+      tempPassword: '',
       status: 'Active',
     });
     setShowPassword(false);
@@ -161,15 +165,17 @@ export const AdminFacultyMentors: React.FC = () => {
 
   const handleOpenEditModal = (m: FacultyMentorRecord) => {
     setEditingMentor(m);
+    const matchedDept = departments.find((d) => d.id === m.departmentId || d.code === m.department);
     setFormData({
       name: m.name,
       email: m.email,
       facultyId: m.facultyId,
+      departmentId: m.departmentId || matchedDept?.id || '',
       department: m.department,
       batch: m.batch,
       designation: m.designation,
-      phone: m.phone,
-      tempPassword: m.tempPassword || '',
+      phone: m.phone || '',
+      tempPassword: '',
       status: m.status,
     });
     setShowPassword(false);
@@ -180,44 +186,48 @@ export const AdminFacultyMentors: React.FC = () => {
     e.preventDefault();
     if (!formData.name.trim() || !formData.email.trim()) return;
 
-    if (!editingMentor && (!formData.tempPassword || formData.tempPassword.length < 6)) {
-      alert('Please provide a temporary password of at least 6 characters for the faculty mentor login.');
+    if (!formData.departmentId) {
+      alert('Please select a valid academic department.');
+      return;
+    }
+
+    if (!editingMentor && (!formData.tempPassword || formData.tempPassword.length < 12)) {
+      alert('Please enter an explicit strong password of at least 12 characters (upper, lower, number, special character).');
       return;
     }
 
     if (editingMentor) {
-      await updateFacultyMentorBackend(editingMentor.id, {
+      const res = await updateFacultyMentorBackend(editingMentor.id, {
         name: formData.name,
-        department: formData.department,
+        departmentId: formData.departmentId,
         status: formData.status,
       });
 
-      setMentors((prev) =>
-        prev.map((m) => (m.id === editingMentor.id ? { ...m, ...formData } : m))
-      );
-      setSuccessNotice(`Faculty Mentor profile updated for ${formData.name} (Assigned to Batch ${formData.batch}).`);
-    } else {
-      const newMentor: FacultyMentorRecord = {
-        id: `fac-${Date.now()}`,
-        ...formData,
-        assignedStudentCount: 0,
-      };
+      if (!res.success) {
+        alert(res.error || 'Failed to update faculty mentor.');
+        return;
+      }
 
-      await registerFacultyMentorBackend({
+      setSuccessNotice(`Faculty Mentor profile updated for ${formData.name} (Assigned to Batch ${formData.batch}).`);
+      await loadMentors();
+    } else {
+      const res = await registerFacultyMentorBackend({
         name: formData.name.trim(),
         email: formData.email.trim().toLowerCase(),
         facultyId: formData.facultyId.trim(),
-        department: formData.department,
+        departmentId: formData.departmentId,
         batch: formData.batch,
         designation: formData.designation,
         phone: formData.phone,
         password: formData.tempPassword,
       });
 
-      setMentors((prev) => [newMentor, ...prev]);
-      setSuccessNotice(
-        `Faculty Mentor ${formData.name} provisioned successfully for Batch ${formData.batch}. Faculty can log in using Email: ${formData.email} and Temporary Password: ${formData.tempPassword}.`
-      );
+      if (!res.success) {
+        alert(res.error || 'Failed to provision faculty mentor.');
+        return;
+      }
+
+      setSuccessNotice(`Faculty Mentor ${formData.name} provisioned successfully for Batch ${formData.batch}.`);
       await loadMentors();
     }
     setIsModalOpen(false);
@@ -340,10 +350,10 @@ export const AdminFacultyMentors: React.FC = () => {
             onChange={(e) => setDeptFilter(e.target.value)}
             options={[
               { value: 'ALL', label: 'All Academic Departments' },
-              { value: 'CSE', label: 'Computer Science (CSE)' },
-              { value: 'IT', label: 'Information Tech (IT)' },
-              { value: 'AIML', label: 'AI & Machine Learning' },
-              { value: 'ECE', label: 'Electronics (ECE)' },
+              ...departments.map((d) => ({
+                value: d.code,
+                label: d.name ? `${d.name} (${d.code})` : d.code,
+              })),
             ]}
           />
         </div>
@@ -530,14 +540,26 @@ export const AdminFacultyMentors: React.FC = () => {
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Academic Department</label>
                 <Select
-                  value={formData.department}
-                  onChange={(e) => setFormData({ ...formData, department: e.target.value as any })}
-                  options={[
-                    { value: 'CSE', label: 'Computer Science (CSE)' },
-                    { value: 'IT', label: 'Information Tech (IT)' },
-                    { value: 'AIML', label: 'AI & Machine Learning' },
-                    { value: 'ECE', label: 'Electronics (ECE)' },
-                  ]}
+                  value={formData.departmentId}
+                  onChange={(e) => {
+                    const selected = departments.find((d) => d.id === e.target.value);
+                    setFormData({
+                      ...formData,
+                      departmentId: e.target.value,
+                      department: selected?.code || '',
+                    });
+                  }}
+                  options={
+                    departments.length === 0
+                      ? [{ value: '', label: 'No departments available' }]
+                      : [
+                          { value: '', label: 'Select department...' },
+                          ...departments.map((d) => ({
+                            value: d.id,
+                            label: d.name ? `${d.name} (${d.code})` : d.code,
+                          })),
+                        ]
+                  }
                 />
               </div>
 

@@ -8,9 +8,10 @@ import { AppError } from '../middleware/errorHandler';
 
 export interface CreateAuditLogInput {
   actorId?: string | null;
+  actorRole?: string | null;
   action: string;
   entityType: string;
-  entityId: string;
+  entityId?: string | null;
   details?: Record<string, unknown> | Prisma.InputJsonValue | null;
   ipAddress?: string | null;
 }
@@ -87,6 +88,7 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 const AUDIT_LOG_SELECT = {
   id: true,
   actorId: true,
+  actorRole: true,
   action: true,
   entityType: true,
   entityId: true,
@@ -130,8 +132,12 @@ export async function createAuditLog(input: CreateAuditLogInput) {
     throw new AppError(400, 'Audit log entityType cannot exceed 50 characters.');
   }
 
-  if (!input.entityId || !UUID_REGEX.test(input.entityId)) {
-    throw new AppError(400, 'Audit log entityId must be a valid UUID.');
+  let entityId: string | null = null;
+  if (input.entityId !== undefined && input.entityId !== null) {
+    if (!UUID_REGEX.test(input.entityId)) {
+      throw new AppError(400, 'Audit log entityId must be a valid UUID.');
+    }
+    entityId = input.entityId;
   }
 
   let actorId: string | null = null;
@@ -149,6 +155,7 @@ export async function createAuditLog(input: CreateAuditLogInput) {
     }
   }
 
+  const cleanActorRole = input.actorRole ? input.actorRole.trim().slice(0, 30) : null;
   const cleanIp = input.ipAddress ? input.ipAddress.slice(0, 45).trim() : null;
   const sanitizedDetails = input.details !== undefined && input.details !== null
     ? (sanitizeAuditDetails(input.details) as Prisma.InputJsonValue)
@@ -157,9 +164,10 @@ export async function createAuditLog(input: CreateAuditLogInput) {
   return prisma.auditLog.create({
     data: {
       actorId,
+      actorRole: cleanActorRole,
       action,
       entityType,
-      entityId: input.entityId,
+      entityId,
       details: sanitizedDetails,
       ipAddress: cleanIp,
     },

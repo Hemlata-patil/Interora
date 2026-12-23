@@ -16,8 +16,18 @@ import { authenticate, requireRole } from '../middleware/auth.middleware';
 const router = Router();
 
 // ── Authenticated Read Operations ─────────────────────────────────────────────
-router.get('/', authenticate, listAssignmentsController);
-router.get('/:id', authenticate, getAssignmentByIdController);
+router.get(
+  '/',
+  authenticate,
+  requireRole('student', 'company', 'faculty', 'mentor', 'admin'),
+  listAssignmentsController
+);
+router.get(
+  '/:id',
+  authenticate,
+  requireRole('student', 'company', 'faculty', 'mentor', 'admin'),
+  getAssignmentByIdController
+);
 
 // ── Company / Admin Management Operations ─────────────────────────────────────
 router.post('/', authenticate, requireRole('company', 'admin'), createAssignmentController);

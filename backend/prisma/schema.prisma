@@ -17,6 +17,8 @@ enum AppRole {
   mentor
   admin
   hod
+  tpo
+  super_admin
 }
 
 enum AccountStatus {
@@ -168,6 +170,11 @@ enum NotificationCategory {
   system
 }
 
+enum InstituteStatus {
+  active
+  inactive
+}
+
 // ── MODULE 1: IDENTITY & PROFILES ───────────────────────────────────────────
 
 model Profile {
@@ -181,8 +188,13 @@ model Profile {
   avatarUrl     String?       @map("avatar_url")
   designation   String?       @db.VarChar(100)
   qualification String?       @db.VarChar(150)
+  tokenVersion  Int           @default(0) @map("token_version")
+  instituteId   String?       @map("institute_id") @db.Uuid
   createdAt     DateTime      @default(now()) @map("created_at")
   updatedAt     DateTime      @default(now()) @updatedAt @map("updated_at")
+
+  // Institute Membership (Required at DB level for role = 'tpo' via CHECK constraint)
+  institute Institute? @relation("InstituteProfiles", fields: [instituteId], references: [id], onDelete: Restrict)
 
   // Role Sub-Profiles (1:1)
   studentProfile        StudentProfile?
@@ -204,9 +216,36 @@ model Profile {
   milestonesVerified      Milestone[]       @relation("MilestoneVerifier")
   taskSubmissionsReviewed TaskSubmission[]  @relation("SubmissionReviewer")
   weeklyReportsReviewed   WeeklyReport[]    @relation("ReportReviewer")
+  institutesCreated       Institute[]       @relation("InstituteCreator")
 
   @@index([role], name: "idx_profiles_role")
+  @@index([instituteId], name: "idx_profiles_institute")
   @@map("profiles")
+}
+
+model Institute {
+  id            String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code          String          @unique @db.VarChar(30)
+  name          String          @db.VarChar(200)
+  domain        String?         @unique @db.VarChar(150)
+  city          String?         @db.VarChar(100)
+  state         String?         @db.VarChar(100)
+  contactEmail  String?         @map("contact_email") @db.VarChar(255)
+  contactPhone  String?         @map("contact_phone") @db.VarChar(30)
+  status        InstituteStatus @default(active)
+  deactivatedAt DateTime?       @map("deactivated_at")
+  createdById   String?         @map("created_by_id") @db.Uuid
+  createdAt     DateTime        @default(now()) @map("created_at")
+  updatedAt     DateTime        @default(now()) @updatedAt @map("updated_at")
+
+  createdBy   Profile?     @relation("InstituteCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  profiles    Profile[]    @relation("InstituteProfiles")
+  departments Department[] @relation("InstituteDepartments")
+  auditLogs   AuditLog[]   @relation("InstituteAuditLogs")
+
+  @@index([status], name: "idx_institutes_status")
+  @@index([createdById], name: "idx_institutes_created_by")
+  @@map("institutes")
 }
 
 model Department {
@@ -214,14 +253,17 @@ model Department {
   code               String           @unique @db.VarChar(20)
   name               String           @db.VarChar(150)
   program            String           @default("B.Tech") @db.VarChar(50)
+  instituteId        String?          @map("institute_id") @db.Uuid
   headOfDepartmentId String?          @map("head_of_department_id") @db.Uuid
   createdAt          DateTime         @default(now()) @map("created_at")
   updatedAt          DateTime         @default(now()) @updatedAt @map("updated_at")
 
+  institute        Institute?       @relation("InstituteDepartments", fields: [instituteId], references: [id], onDelete: Restrict)
   headOfDepartment Profile?         @relation("HOD", fields: [headOfDepartmentId], references: [id], onDelete: SetNull)
   students         StudentProfile[]
   facultyMembers   FacultyProfile[]
 
+  @@index([instituteId], name: "idx_departments_institute")
   @@map("departments")
 }
 
@@ -377,6 +419,8 @@ model InternshipPosting {
   vacancies           Int            @default(1)
   skills              String[]       @default([])
   applicationDeadline DateTime?      @map("application_deadline")
+  startDate           DateTime?      @map("start_date")
+  endDate             DateTime?      @map("end_date")
   status              PostingStatus  @default(open)
   createdAt           DateTime       @default(now()) @map("created_at")
   updatedAt           DateTime       @default(now()) @updatedAt @map("updated_at")
@@ -887,17 +931,24 @@ model Notification {
 }
 
 model AuditLog {
-  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  actorId    String?  @map("actor_id") @db.Uuid
-  action     String   @db.VarChar(100)
-  entityType String   @map("entity_type") @db.VarChar(50)
-  entityId   String   @map("entity_id") @db.Uuid
-  details    Json?
-  ipAddress  String?  @map("ip_address") @db.VarChar(45)
-  createdAt  DateTime @default(now()) @map("created_at")
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actorId     String?  @map("actor_id") @db.Uuid
+  actorRole   String?  @map("actor_role") @db.VarChar(30)
+  instituteId String?  @map("institute_id") @db.Uuid
+  action      String   @db.VarChar(100)
+  entityType  String   @map("entity_type") @db.VarChar(50)
+  entityId    String?  @map("entity_id") @db.Uuid
+  details     Json?
+  ipAddress   String?  @map("ip_address") @db.VarChar(45)
+  createdAt   DateTime @default(now()) @map("created_at")
 
-  actor Profile? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  actor     Profile?   @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  institute Institute? @relation("InstituteAuditLogs", fields: [instituteId], references: [id], onDelete: SetNull)
 
+  @@index([createdAt(sort: Desc)], name: "idx_audit_logs_created_at")
+  @@index([actorId], name: "idx_audit_logs_actor_id")
+  @@index([instituteId, createdAt(sort: Desc)], name: "idx_audit_logs_institute_created_at")
+  @@index([entityType, entityId], name: "idx_audit_logs_entity")
   @@map("audit_logs")
 }
 

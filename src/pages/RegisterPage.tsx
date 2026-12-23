@@ -3,14 +3,22 @@ import { useNavigate, Link } from 'react-router-dom';
 import { APP_INFO } from '@/constants';
 import { Button, Input, Select, Card } from '@/components';
 import { ShieldAlert } from 'lucide-react';
-import { registerStudentBackend, fetchDepartmentsBackend, type DepartmentRecord } from '@/services/api/backendService';
+import {
+  registerStudentBackend,
+  fetchPublicInstitutesBackend,
+  fetchDepartmentsBackend,
+  type PublicInstituteSummary,
+  type DepartmentRecord,
+} from '@/services/api/backendService';
 
 export const RegisterPage: React.FC = () => {
   const navigate = useNavigate();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [institutes, setInstitutes] = useState<PublicInstituteSummary[]>([]);
+  const [loadingInstitutes, setLoadingInstitutes] = useState(true);
   const [departments, setDepartments] = useState<DepartmentRecord[]>([]);
-  const [loadingDepartments, setLoadingDepartments] = useState(true);
+  const [loadingDepartments, setLoadingDepartments] = useState(false);
 
   // Student Form State
   const [studentForm, setStudentForm] = useState({
@@ -18,7 +26,8 @@ export const RegisterPage: React.FC = () => {
     studentId: 'CS1',
     email: '',
     phone: '',
-    department: '',
+    instituteId: '',
+    departmentId: '',
     course: '',
     yearSemester: '3rd Year / 6th Sem',
     password: '',
@@ -27,21 +36,51 @@ export const RegisterPage: React.FC = () => {
 
   useEffect(() => {
     let isMounted = true;
+    const loadInstitutes = async () => {
+      setLoadingInstitutes(true);
+      try {
+        const data = await fetchPublicInstitutesBackend();
+        if (isMounted) {
+          setInstitutes(data);
+        }
+      } catch (err) {
+        console.error('Failed to load institutes:', err);
+      } finally {
+        if (isMounted) {
+          setLoadingInstitutes(false);
+        }
+      }
+    };
+
+    loadInstitutes();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let isMounted = true;
+    if (!studentForm.instituteId) {
+      setDepartments([]);
+      setStudentForm((prev) => (prev.departmentId ? { ...prev, departmentId: '' } : prev));
+      setLoadingDepartments(false);
+      return;
+    }
+
     const loadDepartments = async () => {
       setLoadingDepartments(true);
       try {
-        const data = await fetchDepartmentsBackend();
+        const data = await fetchDepartmentsBackend(studentForm.instituteId);
         if (isMounted) {
           setDepartments(data);
-          if (data.length > 0) {
-            setStudentForm((prev) => {
-              const currentValid = data.some((d) => d.code === prev.department);
-              return currentValid ? prev : { ...prev, department: data[0].code };
-            });
-          }
+          setStudentForm((prev) => {
+            const currentValid = data.some((d) => d.id === prev.departmentId);
+            return currentValid ? prev : { ...prev, departmentId: '' };
+          });
         }
       } catch (err) {
         console.error('Failed to load departments:', err);
+        if (isMounted) setDepartments([]);
       } finally {
         if (isMounted) {
           setLoadingDepartments(false);
@@ -53,7 +92,7 @@ export const RegisterPage: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [studentForm.instituteId]);
 
 
   const handleStudentRegister = async (e: React.FormEvent) => {
@@ -75,7 +114,12 @@ export const RegisterPage: React.FC = () => {
       return;
     }
 
-    if (!studentForm.department) {
+    if (!studentForm.instituteId) {
+      setErrorMsg('Please select your institute.');
+      return;
+    }
+
+    if (!studentForm.departmentId) {
       setErrorMsg('Please select a department.');
       return;
     }
@@ -159,22 +203,52 @@ export const RegisterPage: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Select
+                label="Institute *"
+                required
+                value={studentForm.instituteId}
+                disabled={loadingInstitutes || institutes.length === 0}
+                onChange={(e) =>
+                  setStudentForm({ ...studentForm, instituteId: e.target.value, departmentId: '' })
+                }
+                options={
+                  loadingInstitutes
+                    ? [{ value: '', label: 'Loading institutes...' }]
+                    : institutes.length === 0
+                    ? [{ value: '', label: 'No active institutes available' }]
+                    : [
+                        { value: '', label: 'Select your institute...' },
+                        ...institutes.map((inst) => ({
+                          value: inst.id,
+                          label: `${inst.name} (${inst.code})`,
+                        })),
+                      ]
+                }
+              />
+              <Select
                 label="Department *"
                 required
-                value={studentForm.department}
-                disabled={loadingDepartments || departments.length === 0}
-                onChange={(e) => setStudentForm({ ...studentForm, department: e.target.value })}
+                value={studentForm.departmentId}
+                disabled={!studentForm.instituteId || loadingDepartments || departments.length === 0}
+                onChange={(e) => setStudentForm({ ...studentForm, departmentId: e.target.value })}
                 options={
-                  loadingDepartments
+                  !studentForm.instituteId
+                    ? [{ value: '', label: 'Select an institute first...' }]
+                    : loadingDepartments
                     ? [{ value: '', label: 'Loading departments...' }]
                     : departments.length === 0
                     ? [{ value: '', label: 'No departments available' }]
-                    : departments.map((d) => ({
-                        value: d.code,
-                        label: d.name ? `${d.name} (${d.code})` : d.code,
-                      }))
+                    : [
+                        { value: '', label: 'Select department...' },
+                        ...departments.map((d) => ({
+                          value: d.id,
+                          label: d.name ? `${d.name} (${d.code})` : d.code,
+                        })),
+                      ]
                 }
               />
+            </div>
+
+            <div className="grid grid-cols-1 gap-4">
               <Input
                 label="Course / Degree Program"
                 placeholder="e.g. B.Tech Computer Science"

@@ -2,6 +2,8 @@ import bcrypt from 'bcryptjs';
 import { AppRole, AccountStatus, CompanyStatus, Prisma } from '@prisma/client';
 import prisma, { withDbRetry, isDatabaseConnectionError } from './prisma.service';
 import { signToken } from '../utils/jwt';
+import { createAuditLog } from './auditLog.service';
+import { shouldLogThrottledSecurityEvent } from '../middleware/rateLimit.middleware';
 import { AppError } from '../middleware/errorHandler';
 import type { UserRole } from '../types';
 import type { UpdateProfileInput } from '../validators/auth.validators';
@@ -35,6 +37,7 @@ export interface SafeUser {
   avatarUrl?: string | null;
   designation?: string | null;
   qualification?: string | null;
+  instituteId?: string | null;
   createdAt: Date;
   updatedAt: Date;
   companyProfile?: {
@@ -89,6 +92,7 @@ export interface RegisterPayload {
   password: string;
   fullName: string;
   role?: 'student' | 'company';
+  instituteId?: string;
   departmentId?: string;
   departmentCode?: string;
   phone?: string | null;
@@ -115,6 +119,7 @@ function toSafeUser(profile: {
   fullName: string;
   role: AppRole;
   accountStatus: AccountStatus;
+  instituteId?: string | null;
   createdAt: Date;
   updatedAt: Date;
   companyProfile?: {
@@ -129,6 +134,7 @@ function toSafeUser(profile: {
     fullName: profile.fullName,
     role: profile.role as UserRole,
     accountStatus: profile.accountStatus,
+    instituteId: profile.instituteId ?? null,
     createdAt: profile.createdAt,
     updatedAt: profile.updatedAt,
     companyProfile: profile.companyProfile ?? null,
@@ -172,6 +178,49 @@ export async function register(payload: RegisterPayload): Promise<AuthResult> {
   const accountStatus: AccountStatus =
     role === 'company' ? AccountStatus.pending : AccountStatus.active;
 
+  // 3b. For student registration, strictly validate explicit active institute + matching department.
+  // Never infer institute from department code, never fall back to CSE/first department, and never auto-create.
+  let verifiedInstituteId: string | null = null;
+  let verifiedDepartmentId: string | null = null;
+
+  if (role === 'student') {
+    if (!payload.instituteId) {
+      throw new AppError(400, 'Institute selection is required for student registration.');
+    }
+    if (!payload.departmentId) {
+      throw new AppError(400, 'Department selection is required for student registration.');
+    }
+
+    const institute = await withDbRetry(() =>
+      prisma.institute.findUnique({
+        where: { id: payload.instituteId },
+        select: { id: true, status: true },
+      })
+    );
+    if (!institute) {
+      throw new AppError(404, 'Selected institute was not found.');
+    }
+    if (institute.status !== 'active') {
+      throw new AppError(400, 'Selected institute is not active for registration.');
+    }
+
+    const department = await withDbRetry(() =>
+      prisma.department.findUnique({
+        where: { id: payload.departmentId },
+        select: { id: true, instituteId: true },
+      })
+    );
+    if (!department) {
+      throw new AppError(404, 'Selected department was not found.');
+    }
+    if (!department.instituteId || department.instituteId !== institute.id) {
+      throw new AppError(400, 'Selected department does not belong to the selected institute.');
+    }
+
+    verifiedInstituteId = institute.id;
+    verifiedDepartmentId = department.id;
+  }
+
   // 4. Create Profile + extended sub-profile in a single transaction
   const profile = await prisma.$transaction(async (tx) => {
     const newProfile = await tx.profile.create({
@@ -182,54 +231,17 @@ export async function register(payload: RegisterPayload): Promise<AuthResult> {
         accountStatus,
         passwordHash,
         phone: payload.phone || null,
+        instituteId: verifiedInstituteId,
       },
     });
 
     if (role === 'student') {
-      // Resolve department safely without generating invalid foreign keys
-      let departmentId = payload.departmentId;
-
-      if (!departmentId && payload.departmentCode) {
-        const byCode = await tx.department.findUnique({
-          where: { code: payload.departmentCode },
-          select: { id: true },
-        });
-        if (byCode) departmentId = byCode.id;
-      }
-
-      if (!departmentId) {
-        const defaultDept = await tx.department.findFirst({
-          where: { code: 'CSE' },
-          select: { id: true },
-        });
-        if (defaultDept) {
-          departmentId = defaultDept.id;
-        } else {
-          const anyDept = await tx.department.findFirst({ select: { id: true } });
-          if (anyDept) {
-            departmentId = anyDept.id;
-          } else {
-            const created = await tx.department.upsert({
-              where: { code: 'CSE' },
-              update: {},
-              create: {
-                code: 'CSE',
-                name: 'Computer Science and Engineering',
-                program: 'B.Tech',
-              },
-              select: { id: true },
-            });
-            departmentId = created.id;
-          }
-        }
-      }
-
-      // Create StudentProfile with real provided values (avoid prefilling mock course defaults)
+      // Create StudentProfile with verified institute-scoped department
       await tx.studentProfile.create({
         data: {
           id: newProfile.id,
           studentId: payload.studentId || `STU-${newProfile.id.substring(0, 8).toUpperCase()}`,
-          departmentId,
+          departmentId: verifiedDepartmentId!,
           course: payload.course ?? '',
           batchYear: '2026',
           batchDivision: 'CS1',
@@ -261,6 +273,7 @@ export async function register(payload: RegisterPayload): Promise<AuthResult> {
     sub: profile.id,
     email: profile.email,
     role: profile.role as UserRole,
+    tokenVersion: profile.tokenVersion,
   });
 
   return { user: toSafeUser(profile), token };
@@ -274,7 +287,14 @@ export async function register(payload: RegisterPayload): Promise<AuthResult> {
  * Uses a generic error message for all auth failures to prevent
  * credential enumeration attacks (timing-safe by design).
  */
-export async function login(payload: LoginPayload): Promise<AuthResult> {
+export interface LoginContext {
+  ipAddress?: string | null;
+}
+
+export async function login(
+  payload: LoginPayload,
+  ctx: LoginContext = {}
+): Promise<AuthResult> {
   const { email, password } = payload;
 
   // Generic error reused for all failure branches — do NOT vary the message
@@ -307,21 +327,52 @@ export async function login(payload: LoginPayload): Promise<AuthResult> {
 
   // 3. Compare password (timing-safe via bcrypt internals)
   const isValid = await bcrypt.compare(password, profile.passwordHash);
+
+  // 4. Reject Super Admin accounts from regular login using generic 401 after bcrypt timing parity.
+  //    Audit logging is throttled per IP/profile to prevent write amplification on repeated attempts.
+  if (profile.role === AppRole.super_admin) {
+    const ipAddress = ctx.ipAddress ?? null;
+    const throttleKey = `reg_sa_block:${ipAddress ?? 'unknown'}:${profile.id}`;
+    if (shouldLogThrottledSecurityEvent(throttleKey)) {
+      try {
+        await createAuditLog({
+          actorId: null,
+          actorRole: null,
+          action: 'AUTH_REGULAR_LOGIN_BLOCKED_SUPER_ADMIN',
+          entityType: 'profile',
+          entityId: profile.id,
+          details: {
+            authBoundary: 'regular',
+            reason: isValid
+              ? 'SUPER_ADMIN_REGULAR_LOGIN_REJECTED'
+              : 'SUPER_ADMIN_REGULAR_LOGIN_FAILED',
+            attemptedEmail: profile.email,
+          },
+          ipAddress,
+        });
+      } catch (auditErr) {
+        console.error('[Auth] Failed to record regular-login Super Admin block audit log:', auditErr);
+      }
+    }
+    throw AUTH_ERROR;
+  }
+
   if (!isValid) {
     throw AUTH_ERROR;
   }
 
-  // 4. Block inactive accounts AFTER password verification
+  // 5. Block inactive accounts AFTER password verification
   //    (avoids revealing account existence via different errors)
   if (profile.accountStatus === AccountStatus.inactive) {
     throw new AppError(401, 'Your account has been deactivated. Please contact support.');
   }
 
-  // 5. Issue JWT (pending company accounts get a token but will be blocked by route guards)
+  // 6. Issue JWT (pending company accounts get a token but will be blocked by route guards)
   const token = signToken({
     sub: profile.id,
     email: profile.email,
     role: profile.role as UserRole,
+    tokenVersion: profile.tokenVersion,
   });
 
   return { user: toSafeUser(profile), token };
@@ -349,6 +400,7 @@ export async function getCurrentUser(userId: string): Promise<SafeUser> {
           avatarUrl: true,
           designation: true,
           qualification: true,
+          instituteId: true,
           createdAt: true,
           updatedAt: true,
           companyProfile: {
@@ -437,6 +489,7 @@ export async function getCurrentUser(userId: string): Promise<SafeUser> {
     avatarUrl: profile.avatarUrl ?? null,
     designation: profile.designation ?? profile.facultyProfile?.designation ?? null,
     qualification: profile.qualification ?? null,
+    instituteId: profile.instituteId ?? null,
     createdAt: profile.createdAt,
     updatedAt: profile.updatedAt,
     companyProfile: profile.companyProfile ?? null,

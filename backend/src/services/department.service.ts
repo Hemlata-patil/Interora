@@ -1,8 +1,10 @@
+import { Prisma } from '@prisma/client';
 import prisma from './prisma.service';
 import { AppError } from '../middleware/errorHandler';
+import { assertSameInstitute } from '../middleware/auth.middleware';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Department Service — business logic and database interactions for departments.
+// Department Service — institute-scoped department management & discovery.
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface DepartmentRecord {
@@ -10,6 +12,7 @@ export interface DepartmentRecord {
   code: string;
   name: string;
   program: string;
+  instituteId: string | null;
   headOfDepartmentId: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -34,22 +37,66 @@ const DEPARTMENT_SELECT = {
   code: true,
   name: true,
   program: true,
+  instituteId: true,
   headOfDepartmentId: true,
   createdAt: true,
   updatedAt: true,
 } as const;
 
+async function assertValidDepartmentHod(
+  headOfDepartmentId: string,
+  instituteId: string
+): Promise<void> {
+  const hod = await prisma.profile.findUnique({
+    where: { id: headOfDepartmentId },
+    select: {
+      id: true,
+      role: true,
+      accountStatus: true,
+      instituteId: true,
+    },
+  });
+  if (!hod) {
+    throw new AppError(404, `Profile with ID '${headOfDepartmentId}' not found.`);
+  }
+  if (hod.role !== 'hod') {
+    throw new AppError(400, 'Assigned head of department must have the hod role.');
+  }
+  if (hod.accountStatus !== 'active') {
+    throw new AppError(400, 'Assigned head of department must be an active account.');
+  }
+  assertSameInstitute(
+    instituteId,
+    hod.instituteId,
+    'Head of department must belong to the same institute.'
+  );
+}
+
 /**
- * Lists all departments, ordered by name (or code) ascending by default.
+ * Lists departments belonging to an institute.
+ * Never returns unscoped global department lists across institutes.
  */
-export async function listDepartments(options?: {
+export async function listDepartments(options: {
+  instituteId: string;
   sortBy?: 'name' | 'code';
   sortOrder?: 'asc' | 'desc';
+  requireActiveInstitute?: boolean;
 }): Promise<DepartmentRecord[]> {
-  const orderField = options?.sortBy === 'code' ? 'code' : 'name';
-  const orderDirection = options?.sortOrder === 'desc' ? 'desc' : 'asc';
+  const orderField = options.sortBy === 'code' ? 'code' : 'name';
+  const orderDirection = options.sortOrder === 'desc' ? 'desc' : 'asc';
+
+  if (options.requireActiveInstitute) {
+    const inst = await prisma.institute.findUnique({
+      where: { id: options.instituteId },
+      select: { id: true, status: true },
+    });
+    if (!inst || inst.status !== 'active') {
+      throw new AppError(404, 'Active institute not found.');
+    }
+  }
 
   return prisma.department.findMany({
+    where: { instituteId: options.instituteId },
     select: DEPARTMENT_SELECT,
     orderBy: {
       [orderField]: orderDirection,
@@ -58,10 +105,12 @@ export async function listDepartments(options?: {
 }
 
 /**
- * Retrieves a single department by its UUID.
- * Throws 404 AppError if not found.
+ * Retrieves a single department by UUID, enforcing caller institute scope.
  */
-export async function getDepartmentById(id: string): Promise<DepartmentRecord> {
+export async function getDepartmentById(
+  id: string,
+  callerInstituteId: string
+): Promise<DepartmentRecord> {
   const department = await prisma.department.findUnique({
     where: { id },
     select: DEPARTMENT_SELECT,
@@ -71,106 +120,139 @@ export async function getDepartmentById(id: string): Promise<DepartmentRecord> {
     throw new AppError(404, `Department with ID '${id}' not found.`);
   }
 
+  assertSameInstitute(callerInstituteId, department.instituteId);
   return department;
 }
 
 /**
- * Creates a new department.
- * Throws 409 AppError if code is already taken.
+ * Creates a new department within the caller's institute.
+ * Uses findFirst({ instituteId, code }) for compatibility before and after
+ * Stage 4B-2D replaces global Department.code @unique with @@unique([instituteId, code]).
  */
-export async function createDepartment(input: CreateDepartmentInput): Promise<DepartmentRecord> {
+export async function createDepartment(
+  input: CreateDepartmentInput,
+  callerInstituteId: string
+): Promise<DepartmentRecord> {
   const trimmedCode = input.code.trim().toUpperCase();
   const trimmedName = input.name.trim();
   const program = input.program?.trim() || 'B.Tech';
 
-  // 1. Check duplicate department code
-  const existing = await prisma.department.findUnique({
-    where: { code: trimmedCode },
-  });
-  if (existing) {
-    throw new AppError(409, `Department with code '${trimmedCode}' already exists.`);
-  }
-
-  // 2. Validate head of department profile if provided
-  if (input.headOfDepartmentId) {
-    const hod = await prisma.profile.findUnique({
-      where: { id: input.headOfDepartmentId },
-    });
-    if (!hod) {
-      throw new AppError(404, `Profile with ID '${input.headOfDepartmentId}' not found.`);
-    }
-  }
-
-  return prisma.department.create({
-    data: {
+  const existingInInstitute = await prisma.department.findFirst({
+    where: {
+      instituteId: callerInstituteId,
       code: trimmedCode,
-      name: trimmedName,
-      program,
-      headOfDepartmentId: input.headOfDepartmentId ?? null,
     },
-    select: DEPARTMENT_SELECT,
+    select: { id: true },
   });
+  if (existingInInstitute) {
+    throw new AppError(
+      409,
+      `Department with code '${trimmedCode}' already exists in this institute.`
+    );
+  }
+
+  if (input.headOfDepartmentId) {
+    await assertValidDepartmentHod(input.headOfDepartmentId, callerInstituteId);
+  }
+
+  try {
+    return await prisma.department.create({
+      data: {
+        code: trimmedCode,
+        name: trimmedName,
+        program,
+        instituteId: callerInstituteId,
+        headOfDepartmentId: input.headOfDepartmentId ?? null,
+      },
+      select: DEPARTMENT_SELECT,
+    });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+      throw new AppError(
+        409,
+        `Department with code '${trimmedCode}' already exists. (Cross-institute duplicate codes require Stage 4B-2D composite unique migration.)`
+      );
+    }
+    throw err;
+  }
 }
 
 /**
- * Updates an existing department.
- * Throws 404 if department not found.
- * Throws 409 if new code conflicts with another department.
+ * Updates an existing department within the caller's institute.
  */
 export async function updateDepartment(
   id: string,
-  input: UpdateDepartmentInput
+  input: UpdateDepartmentInput,
+  callerInstituteId: string
 ): Promise<DepartmentRecord> {
   const department = await prisma.department.findUnique({
     where: { id },
+    select: DEPARTMENT_SELECT,
   });
 
   if (!department) {
     throw new AppError(404, `Department with ID '${id}' not found.`);
   }
+
+  assertSameInstitute(callerInstituteId, department.instituteId);
 
   let codeToUpdate: string | undefined;
   if (input.code !== undefined) {
     const trimmedCode = input.code.trim().toUpperCase();
     if (trimmedCode !== department.code) {
-      const codeExists = await prisma.department.findUnique({
-        where: { code: trimmedCode },
+      const codeExists = await prisma.department.findFirst({
+        where: {
+          instituteId: callerInstituteId,
+          code: trimmedCode,
+          id: { not: id },
+        },
+        select: { id: true },
       });
       if (codeExists) {
-        throw new AppError(409, `Department with code '${trimmedCode}' already exists.`);
+        throw new AppError(
+          409,
+          `Department with code '${trimmedCode}' already exists in this institute.`
+        );
       }
     }
     codeToUpdate = trimmedCode;
   }
 
-  // Validate head of department if provided
   if (input.headOfDepartmentId) {
-    const hod = await prisma.profile.findUnique({
-      where: { id: input.headOfDepartmentId },
-    });
-    if (!hod) {
-      throw new AppError(404, `Profile with ID '${input.headOfDepartmentId}' not found.`);
-    }
+    await assertValidDepartmentHod(input.headOfDepartmentId, callerInstituteId);
   }
 
-  return prisma.department.update({
-    where: { id },
-    data: {
-      ...(codeToUpdate !== undefined && { code: codeToUpdate }),
-      ...(input.name !== undefined && { name: input.name.trim() }),
-      ...(input.program !== undefined && { program: input.program.trim() }),
-      ...(input.headOfDepartmentId !== undefined && { headOfDepartmentId: input.headOfDepartmentId }),
-    },
-    select: DEPARTMENT_SELECT,
-  });
+  try {
+    return await prisma.department.update({
+      where: { id },
+      data: {
+        ...(codeToUpdate !== undefined && { code: codeToUpdate }),
+        ...(input.name !== undefined && { name: input.name.trim() }),
+        ...(input.program !== undefined && { program: input.program.trim() }),
+        ...(input.headOfDepartmentId !== undefined && {
+          headOfDepartmentId: input.headOfDepartmentId,
+        }),
+      },
+      select: DEPARTMENT_SELECT,
+    });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+      throw new AppError(
+        409,
+        `Department code conflict. (Cross-institute duplicate codes require Stage 4B-2D composite unique migration.)`
+      );
+    }
+    throw err;
+  }
 }
 
 /**
- * Deletes a department by ID.
- * Throws 404 if not found.
- * Throws 409 if the department is referenced by any student or faculty member.
+ * Deletes a department belonging to the caller's institute.
  */
-export async function deleteDepartment(id: string): Promise<{ id: string; code: string; name: string }> {
+export async function deleteDepartment(
+  id: string,
+  callerInstituteId: string
+): Promise<{ id: string; code: string; name: string }> {
   const department = await prisma.department.findUnique({
     where: { id },
     include: {
@@ -187,7 +269,8 @@ export async function deleteDepartment(id: string): Promise<{ id: string; code: 
     throw new AppError(404, `Department with ID '${id}' not found.`);
   }
 
-  // Enforce referential integrity guard before deletion
+  assertSameInstitute(callerInstituteId, department.instituteId);
+
   const studentCount = department._count.students;
   const facultyCount = department._count.facultyMembers;
 

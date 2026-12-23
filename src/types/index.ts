@@ -1,4 +1,12 @@
-export type UserRole = 'student' | 'faculty' | 'company' | 'mentor' | 'admin' | 'hod';
+export type UserRole =
+  | 'student'
+  | 'faculty'
+  | 'company'
+  | 'mentor'
+  | 'admin'
+  | 'hod'
+  | 'tpo'
+  | 'super_admin';
 
 export interface UserProfile {
   id: string;

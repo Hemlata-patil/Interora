@@ -6,7 +6,7 @@ import {
   updateDepartmentController,
   deleteDepartmentController,
 } from '../controllers/department.controller';
-import { authenticate, requireRole } from '../middleware/auth.middleware';
+import { authenticate, optionalAuthenticate, requireRole } from '../middleware/auth.middleware';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Department Routes — /api/departments
@@ -15,8 +15,8 @@ import { authenticate, requireRole } from '../middleware/auth.middleware';
 const router = Router();
 
 // ── Read routes ───────────────────────────────────────────────────────────────
-// Listing departments is public to support registration and department discovery
-router.get('/', listDepartmentsController);
+// Public registration requires ?instituteId=<uuid>; authenticated callers default to own institute.
+router.get('/', optionalAuthenticate, listDepartmentsController);
 router.get('/:id', authenticate, getDepartmentByIdController);
 
 // ── Admin-only management routes ──────────────────────────────────────────────

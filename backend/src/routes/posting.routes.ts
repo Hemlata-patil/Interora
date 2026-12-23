@@ -12,16 +12,19 @@ import {
   updateMilestoneTemplateController,
   deleteMilestoneTemplateController,
 } from '../controllers/posting.controller';
-import { authenticate, requireRole } from '../middleware/auth.middleware';
+import {
+  authenticate,
+  requireRole,
+  resolveRegularSessionFromToken,
+} from '../middleware/auth.middleware';
 import { env } from '../config/env';
-import { verifyToken } from '../utils/jwt';
-import prisma from '../services/prisma.service';
-import type { UserRole } from '../types';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Optional Authentication Middleware
 // Allows public visitors to view marketplace postings while populating
-// req.user for authenticated users (enabling company owners/admins to view drafts).
+// req.user for authenticated regular users (enabling company owners/admins to view drafts).
+// Shares resolveRegularSessionFromToken() so Super Admin tokens and invalidated
+// tokenVersions are rejected consistently across all endpoints.
 // ─────────────────────────────────────────────────────────────────────────────
 
 async function optionalAuthenticate(
@@ -35,26 +38,9 @@ async function optionalAuthenticate(
   }
 
   try {
-    const payload = verifyToken(token);
-    const profile = await prisma.profile.findUnique({
-      where: { id: payload.sub },
-      select: {
-        id: true,
-        email: true,
-        role: true,
-        accountStatus: true,
-      },
-    });
-
-    if (profile && profile.accountStatus !== 'inactive') {
-      req.user = {
-        id: profile.id,
-        email: profile.email,
-        role: profile.role as UserRole,
-      };
-    }
+    req.user = await resolveRegularSessionFromToken(token);
   } catch {
-    // If the token is invalid or expired, continue as unauthenticated guest
+    // If the token is invalid, expired, revoked, or Super Admin, continue as unauthenticated guest
   }
 
   next();

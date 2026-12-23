@@ -411,6 +411,17 @@ export async function listAssignments(filters: AssignmentFilters, user: UserCont
  * Retrieves a single assignment and enforces role-based authorization at the service layer.
  */
 export async function getAssignmentById(id: string, user: UserContext) {
+  const isAllowedRole =
+    user.role === 'student' ||
+    user.role === 'company' ||
+    user.role === 'faculty' ||
+    user.role === 'mentor' ||
+    user.role === 'admin';
+
+  if (!isAllowedRole) {
+    throw new AppError(403, 'You are not authorized to view this assignment.');
+  }
+
   const assignment = await prisma.internshipAssignment.findUnique({
     where: { id },
     select: ASSIGNMENT_DETAIL_SELECT,
@@ -420,19 +431,29 @@ export async function getAssignmentById(id: string, user: UserContext) {
     throw new AppError(404, 'Internship assignment not found.');
   }
 
-  if (user.role === 'student' && assignment.studentId !== user.id) {
+  const isStudent = user.role === 'student';
+  const isCompany = user.role === 'company';
+  const isFaculty = user.role === 'faculty';
+  const isMentor = user.role === 'mentor';
+  const isAdmin = user.role === 'admin';
+
+  if (isStudent && assignment.studentId !== user.id) {
     throw new AppError(403, 'You are not authorized to view another student\'s assignment.');
   }
 
-  if (user.role === 'company' && assignment.companyId !== user.id) {
+  if (isCompany && assignment.companyId !== user.id) {
     throw new AppError(403, 'You are not authorized to view assignments for another company.');
   }
 
-  if (user.role === 'faculty' && assignment.facultyMentorId !== user.id) {
+  if (isFaculty && assignment.facultyMentorId !== user.id) {
     throw new AppError(403, 'You are not authorized to view this assignment.');
   }
 
-  if (user.role === 'mentor' && assignment.industryMentorId !== user.id) {
+  if (isMentor && assignment.industryMentorId !== user.id) {
+    throw new AppError(403, 'You are not authorized to view this assignment.');
+  }
+
+  if (!isStudent && !isCompany && !isFaculty && !isMentor && !isAdmin) {
     throw new AppError(403, 'You are not authorized to view this assignment.');
   }
 
@@ -452,6 +473,10 @@ export async function updateAssignment(
   input: UpdateAssignmentInput,
   user: UserContext
 ) {
+  if (user.role !== 'company' && user.role !== 'admin') {
+    throw new AppError(403, 'You are not authorized to update assignments.');
+  }
+
   const assignment = await prisma.internshipAssignment.findUnique({
     where: { id },
     select: {
@@ -562,6 +587,10 @@ export async function updateAssignmentStatus(
   input: UpdateAssignmentStatusInput,
   user: UserContext
 ) {
+  if (user.role !== 'company' && user.role !== 'admin') {
+    throw new AppError(403, 'You are not authorized to update assignment status.');
+  }
+
   const assignment = await prisma.internshipAssignment.findUnique({
     where: { id },
     select: { id: true, companyId: true, status: true },
@@ -622,6 +651,10 @@ export async function updateAssignmentStatus(
  * Returns HTTP 409 if dependent records exist.
  */
 export async function deleteAssignment(id: string, user: UserContext) {
+  if (user.role !== 'company' && user.role !== 'admin') {
+    throw new AppError(403, 'You are not authorized to delete assignments.');
+  }
+
   const assignment = await prisma.internshipAssignment.findUnique({
     where: { id },
     select: {

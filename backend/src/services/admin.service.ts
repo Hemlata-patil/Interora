@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 import prisma from './prisma.service';
 import { AppError } from '../middleware/errorHandler';
+import { assertSameInstitute } from '../middleware/auth.middleware';
 
 const BCRYPT_ROUNDS = 12;
 
@@ -8,17 +9,23 @@ const BCRYPT_ROUNDS = 12;
 // 1. Admin Dashboard Metrics: GET /api/admin/metrics
 // ─────────────────────────────────────────────────────────────────────────────
 
-export async function getAdminMetrics(domain?: string, dataYear?: string, academicYear?: string) {
-  const studentFilter: any = {};
-  
+export async function getAdminMetrics(
+  callerInstituteId: string,
+  domain?: string,
+  dataYear?: string,
+  academicYear?: string
+) {
+  const departmentScope: any = { instituteId: callerInstituteId };
   if (domain && domain !== 'All') {
-    studentFilter.department = { name: domain };
+    departmentScope.name = domain;
   }
-  
+
+  const studentFilter: any = { department: departmentScope };
+
   if (dataYear && dataYear !== 'All') {
     studentFilter.batchYear = dataYear;
   }
-  
+
   if (academicYear && academicYear !== 'All') {
     if (academicYear === '1st Year') studentFilter.currentSemester = { in: ['1st Semester', '2nd Semester'] };
     else if (academicYear === '2nd Year') studentFilter.currentSemester = { in: ['3rd Semester', '4th Semester'] };
@@ -26,22 +33,11 @@ export async function getAdminMetrics(domain?: string, dataYear?: string, academ
     else if (academicYear === '4th Year') studentFilter.currentSemester = { in: ['7th Semester', '8th Semester'] };
   }
 
-  const hasStudentFilter = Object.keys(studentFilter).length > 0;
-
-  const profileWhere: any = { role: 'student' };
-  if (hasStudentFilter) profileWhere.studentProfile = { ...studentFilter };
-
-  const appWhere: any = {};
-  if (hasStudentFilter) appWhere.student = { ...studentFilter };
-  
-  const ppoWhere: any = {};
-  if (hasStudentFilter) ppoWhere.student = { ...studentFilter };
-
-  const certWhere: any = {};
-  if (hasStudentFilter) certWhere.assignment = { student: { ...studentFilter } };
-
-  const assignWhere: any = {};
-  if (hasStudentFilter) assignWhere.student = { ...studentFilter };
+  const profileWhere: any = { role: 'student', studentProfile: { ...studentFilter } };
+  const appWhere: any = { student: { ...studentFilter } };
+  const ppoWhere: any = { student: { ...studentFilter } };
+  const certWhere: any = { assignment: { student: { ...studentFilter } } };
+  const assignWhere: any = { student: { ...studentFilter } };
 
   const [
     totalStudents,
@@ -91,17 +87,20 @@ export async function getAdminMetrics(domain?: string, dataYear?: string, academ
   };
 }
 
-export async function getAdminFilterOptions() {
+export async function getAdminFilterOptions(callerInstituteId: string) {
   const departments = await prisma.department.findMany({
     select: { name: true },
     distinct: ['name'],
-    where: { name: { not: '' } }
+    where: { instituteId: callerInstituteId, name: { not: '' } }
   });
 
   const batches = await prisma.studentProfile.findMany({
     select: { batchYear: true },
     distinct: ['batchYear'],
-    where: { batchYear: { not: '' } }
+    where: {
+      batchYear: { not: '' },
+      department: { instituteId: callerInstituteId },
+    }
   });
 
   return {
@@ -110,8 +109,13 @@ export async function getAdminFilterOptions() {
   };
 }
 
-export async function generateAdminMetricsExcel(domain?: string, dataYear?: string, academicYear?: string) {
-  const metrics = await getAdminMetrics(domain, dataYear, academicYear);
+export async function generateAdminMetricsExcel(
+  callerInstituteId: string,
+  domain?: string,
+  dataYear?: string,
+  academicYear?: string
+) {
+  const metrics = await getAdminMetrics(callerInstituteId, domain, dataYear, academicYear);
   const ExcelJS = require('exceljs');
   
   const workbook = new ExcelJS.Workbook();
@@ -391,8 +395,11 @@ export async function sendCompanyInvitation(companyId: string, companyName?: str
 // 4. Admin Faculty Management: GET, POST, PATCH, DELETE /api/admin/faculty
 // ─────────────────────────────────────────────────────────────────────────────
 
-export async function listFacultyMentors() {
+export async function listFacultyMentors(callerInstituteId: string) {
   const facultyList = await prisma.facultyProfile.findMany({
+    where: {
+      department: { instituteId: callerInstituteId },
+    },
     include: {
       profile: {
         select: {
@@ -409,6 +416,7 @@ export async function listFacultyMentors() {
           id: true,
           code: true,
           name: true,
+          instituteId: true,
         },
       },
       studentSupervisions: {
@@ -423,8 +431,9 @@ export async function listFacultyMentors() {
     facultyId: f.facultyId,
     name: f.profile.fullName,
     email: f.profile.email,
-    phone: f.profile.phone || '+91 98765 11223',
+    phone: f.profile.phone || null,
     department: f.department.code,
+    departmentId: f.department.id,
     batch: ('CS' + ((idx % 4) + 1)),
     designation: f.designation,
     assignedStudentCount: f.studentSupervisions.length,
@@ -437,16 +446,20 @@ export interface CreateFacultyInput {
   name: string;
   email: string;
   facultyId: string;
-  department: string;
+  departmentId: string;
   designation?: string;
   phone?: string;
-  password?: string;
+  password: string;
   batch?: string;
 }
 
-export async function createFacultyMentor(input: CreateFacultyInput) {
+export async function createFacultyMentor(input: CreateFacultyInput, callerInstituteId: string) {
   const cleanEmail = input.email.trim().toLowerCase();
   const cleanFacultyId = input.facultyId.trim().toUpperCase();
+
+  if (!input.password || input.password.length < 12) {
+    throw new AppError(400, 'An explicit strong password (minimum 12 characters) is required.');
+  }
 
   const existingProfile = await prisma.profile.findUnique({
     where: { email: cleanEmail },
@@ -462,24 +475,21 @@ export async function createFacultyMentor(input: CreateFacultyInput) {
     throw new AppError(409, 'A faculty profile with this Faculty ID already exists.');
   }
 
-  // Resolve department by code
-  const deptCode = input.department.trim().toUpperCase();
-  let dept = await prisma.department.findUnique({
-    where: { code: deptCode },
+  // Strictly validate explicit department UUID belongs to caller's institute
+  const dept = await prisma.department.findUnique({
+    where: { id: input.departmentId },
+    select: { id: true, code: true, name: true, instituteId: true },
   });
   if (!dept) {
-    dept = await prisma.department.findFirst({
-      where: { code: 'CSE' },
-    });
+    throw new AppError(404, 'Department not found.');
   }
-  if (!dept) {
-    dept = await prisma.department.findFirst();
-  }
-  if (!dept) {
-    throw new AppError(400, 'Department not found. Please create a department first.');
-  }
+  assertSameInstitute(
+    callerInstituteId,
+    dept.instituteId,
+    'Selected department does not belong to your institute.'
+  );
 
-  const passwordHash = await bcrypt.hash(input.password || 'faculty@123', BCRYPT_ROUNDS);
+  const passwordHash = await bcrypt.hash(input.password, BCRYPT_ROUNDS);
 
   const result = await prisma.$transaction(async (tx) => {
     const profile = await tx.profile.create({
@@ -490,6 +500,7 @@ export async function createFacultyMentor(input: CreateFacultyInput) {
         accountStatus: 'active',
         passwordHash,
         phone: input.phone?.trim() || null,
+        instituteId: callerInstituteId,
       },
     });
 
@@ -510,9 +521,11 @@ export async function createFacultyMentor(input: CreateFacultyInput) {
     facultyId: result.faculty.facultyId,
     name: result.profile.fullName,
     email: result.profile.email,
-    phone: result.profile.phone || '+91 98765 11223',
+    phone: result.profile.phone || null,
     department: result.dept.code,
-    batch: input.batch || 'CS1',
+    departmentId: result.dept.id,
+    instituteId: callerInstituteId,
+    batch: input.batch || null,
     designation: result.faculty.designation,
     assignedStudentCount: 0,
     status: 'Active',
@@ -522,13 +535,17 @@ export async function createFacultyMentor(input: CreateFacultyInput) {
 
 export interface UpdateFacultyInput {
   name?: string;
-  department?: string;
+  departmentId?: string;
   designation?: string;
   phone?: string;
   status?: 'Active' | 'Inactive';
 }
 
-export async function updateFacultyMentor(id: string, input: UpdateFacultyInput) {
+export async function updateFacultyMentor(
+  id: string,
+  input: UpdateFacultyInput,
+  callerInstituteId: string
+) {
   const existing = await prisma.facultyProfile.findUnique({
     where: { id },
     include: { profile: true, department: true },
@@ -537,30 +554,46 @@ export async function updateFacultyMentor(id: string, input: UpdateFacultyInput)
     throw new AppError(404, 'Faculty mentor not found.');
   }
 
+  assertSameInstitute(
+    callerInstituteId,
+    existing.department.instituteId,
+    'Faculty mentor belongs to a different institute.'
+  );
+
   let newDeptId = existing.departmentId;
-  if (input.department) {
+  if (input.departmentId) {
     const targetDept = await prisma.department.findUnique({
-      where: { code: input.department.trim().toUpperCase() },
+      where: { id: input.departmentId },
+      select: { id: true, instituteId: true },
     });
-    if (targetDept) {
-      newDeptId = targetDept.id;
+    if (!targetDept) {
+      throw new AppError(404, 'Target department not found.');
     }
+    assertSameInstitute(
+      callerInstituteId,
+      targetDept.instituteId,
+      'Target department does not belong to your institute.'
+    );
+    newDeptId = targetDept.id;
   }
 
   await prisma.$transaction(async (tx) => {
-    const profileUpdate: Record<string, any> = {};
+    const profileUpdate: Record<string, any> = {
+      instituteId: callerInstituteId,
+    };
     if (input.name) profileUpdate.fullName = input.name.trim();
     if (input.phone !== undefined) profileUpdate.phone = input.phone?.trim() || null;
     if (input.status) {
       profileUpdate.accountStatus = input.status === 'Inactive' ? 'inactive' : 'active';
+      if (input.status === 'Inactive' && existing.profile.accountStatus !== 'inactive') {
+        profileUpdate.tokenVersion = { increment: 1 };
+      }
     }
 
-    if (Object.keys(profileUpdate).length > 0) {
-      await tx.profile.update({
-        where: { id },
-        data: profileUpdate,
-      });
-    }
+    await tx.profile.update({
+      where: { id },
+      data: profileUpdate,
+    });
 
     const facultyUpdate: Record<string, any> = {};
     if (input.designation) facultyUpdate.designation = input.designation.trim();
@@ -584,8 +617,10 @@ export async function updateFacultyMentor(id: string, input: UpdateFacultyInput)
     facultyId: refreshed!.facultyId,
     name: refreshed!.profile.fullName,
     email: refreshed!.profile.email,
-    phone: refreshed!.profile.phone || '+91 98765 11223',
+    phone: refreshed!.profile.phone || null,
     department: refreshed!.department.code,
+    departmentId: refreshed!.department.id,
+    instituteId: refreshed!.profile.instituteId,
     designation: refreshed!.designation,
     assignedStudentCount: refreshed!.studentSupervisions.length,
     status: refreshed!.profile.accountStatus === 'inactive' ? 'Inactive' : 'Active',
@@ -593,14 +628,19 @@ export async function updateFacultyMentor(id: string, input: UpdateFacultyInput)
   };
 }
 
-export async function deleteFacultyMentor(id: string) {
+export async function deleteFacultyMentor(id: string, callerInstituteId: string) {
   const existing = await prisma.facultyProfile.findUnique({
     where: { id },
-    include: { profile: true },
+    include: { profile: true, department: true },
   });
   if (!existing || existing.profile.role !== 'faculty') {
     throw new AppError(404, 'Faculty mentor not found.');
   }
+  assertSameInstitute(
+    callerInstituteId,
+    existing.department.instituteId,
+    'Faculty mentor belongs to a different institute.'
+  );
 
   await prisma.$transaction(async (tx) => {
     await tx.facultyStudentAssignment.deleteMany({ where: { facultyId: id } });
@@ -616,11 +656,15 @@ export interface CreateHODInput {
   name: string;
   email: string;
   departmentId: string;
-  password?: string;
+  password: string;
 }
 
-export async function createHODAccount(input: CreateHODInput) {
+export async function createHODAccount(input: CreateHODInput, callerInstituteId: string) {
   const cleanEmail = input.email.trim().toLowerCase();
+
+  if (!input.password || input.password.length < 12) {
+    throw new AppError(400, 'An explicit strong password (minimum 12 characters) is required.');
+  }
 
   const existingProfile = await prisma.profile.findUnique({
     where: { email: cleanEmail },
@@ -631,12 +675,18 @@ export async function createHODAccount(input: CreateHODInput) {
 
   const dept = await prisma.department.findUnique({
     where: { id: input.departmentId },
+    select: { id: true, code: true, instituteId: true },
   });
   if (!dept) {
     throw new AppError(404, 'Department not found.');
   }
+  assertSameInstitute(
+    callerInstituteId,
+    dept.instituteId,
+    'Selected department does not belong to your institute.'
+  );
 
-  const passwordHash = await bcrypt.hash(input.password || 'hod@123', BCRYPT_ROUNDS);
+  const passwordHash = await bcrypt.hash(input.password, BCRYPT_ROUNDS);
 
   const result = await prisma.$transaction(async (tx) => {
     const profile = await tx.profile.create({
@@ -646,6 +696,7 @@ export async function createHODAccount(input: CreateHODInput) {
         role: 'hod',
         accountStatus: 'active',
         passwordHash,
+        instituteId: callerInstituteId,
       },
     });
 
@@ -663,7 +714,9 @@ export async function createHODAccount(input: CreateHODInput) {
     email: result.email,
     role: result.role,
     status: result.accountStatus,
-    department: dept.code
+    department: dept.code,
+    departmentId: dept.id,
+    instituteId: callerInstituteId,
   };
 }
 
@@ -674,7 +727,11 @@ export interface UpdateHODInput {
   status?: 'active' | 'inactive';
 }
 
-export async function updateHODAccount(id: string, input: UpdateHODInput) {
+export async function updateHODAccount(
+  id: string,
+  input: UpdateHODInput,
+  callerInstituteId: string
+) {
   const profile = await prisma.profile.findUnique({
     where: { id },
     include: { headOfDepartments: true }
@@ -683,6 +740,12 @@ export async function updateHODAccount(id: string, input: UpdateHODInput) {
   if (!profile || profile.role !== 'hod') {
     throw new AppError(404, 'HOD not found.');
   }
+
+  assertSameInstitute(
+    callerInstituteId,
+    profile.instituteId,
+    'HOD account belongs to a different institute or is unassigned.'
+  );
 
   if (input.email && input.email.trim().toLowerCase() !== profile.email) {
     const existing = await prisma.profile.findUnique({
@@ -694,36 +757,45 @@ export async function updateHODAccount(id: string, input: UpdateHODInput) {
   }
 
   await prisma.$transaction(async (tx) => {
+    let departmentChanged = false;
     if (input.departmentId !== undefined) {
-      if (input.departmentId) {
-        const dept = await tx.department.findUnique({ where: { id: input.departmentId } });
-        if (!dept) throw new AppError(404, 'Department not found.');
-      }
-      
+      const dept = await tx.department.findUnique({
+        where: { id: input.departmentId },
+        select: { id: true, instituteId: true },
+      });
+      if (!dept) throw new AppError(404, 'Department not found.');
+      assertSameInstitute(
+        callerInstituteId,
+        dept.instituteId,
+        'Target department does not belong to your institute.'
+      );
+
       await tx.department.updateMany({
-        where: { headOfDepartmentId: id },
+        where: { headOfDepartmentId: id, instituteId: callerInstituteId },
         data: { headOfDepartmentId: null }
       });
 
-      if (input.departmentId) {
-        await tx.department.update({
-          where: { id: input.departmentId },
-          data: { headOfDepartmentId: id }
-        });
-      }
+      await tx.department.update({
+        where: { id: input.departmentId },
+        data: { headOfDepartmentId: id }
+      });
+      departmentChanged = true;
     }
 
-    const updateData: any = {};
+    const updateData: any = { instituteId: callerInstituteId };
     if (input.name) updateData.fullName = input.name.trim();
     if (input.email) updateData.email = input.email.trim().toLowerCase();
-    if (input.status) updateData.accountStatus = input.status;
-
-    if (Object.keys(updateData).length > 0) {
-      await tx.profile.update({
-        where: { id },
-        data: updateData
-      });
+    if (input.status) {
+      updateData.accountStatus = input.status;
     }
+    if ((input.status === 'inactive' && profile.accountStatus !== 'inactive') || departmentChanged) {
+      updateData.tokenVersion = { increment: 1 };
+    }
+
+    await tx.profile.update({
+      where: { id },
+      data: updateData
+    });
   });
 
   const refreshed = await prisma.profile.findUnique({
@@ -738,8 +810,15 @@ export async function updateHODAccount(id: string, input: UpdateHODInput) {
 // 4. Admin Applications Control: GET /api/admin/applications
 // ─────────────────────────────────────────────────────────────────────────────
 
-export async function listAdminApplications() {
+export async function listAdminApplications(callerInstituteId: string) {
   const applications = await prisma.studentApplication.findMany({
+    where: {
+      student: {
+        department: {
+          instituteId: callerInstituteId,
+        },
+      },
+    },
     include: {
       student: {
         include: {
@@ -795,7 +874,7 @@ export async function listAdminApplications() {
       studentId: a.studentId,
       studentName: a.student?.profile?.fullName || 'Student Applicant',
       studentEmail: a.student?.profile?.email || 'student@university.edu',
-      department: a.student?.department?.code || a.student?.department?.name || 'CSE',
+      department: a.student?.department?.code || a.student?.department?.name || 'Unassigned',
       internshipId: a.internshipId,
       internshipTitle: a.internship?.title || 'Internship Role',
       companyName: a.internship?.company?.companyName || 'Host Company',
@@ -813,8 +892,17 @@ export async function listAdminApplications() {
 // 5. Admin Users Directory: GET /api/admin/users
 // ─────────────────────────────────────────────────────────────────────────────
 
-export async function listAdminUsers() {
+export async function listAdminUsers(callerInstituteId: string) {
   const profiles = await prisma.profile.findMany({
+    where: {
+      OR: [
+        { instituteId: callerInstituteId },
+        { studentProfile: { department: { instituteId: callerInstituteId } } },
+        { facultyProfile: { department: { instituteId: callerInstituteId } } },
+        { headOfDepartments: { some: { instituteId: callerInstituteId } } },
+      ],
+      role: { notIn: ['super_admin'] },
+    },
     select: {
       id: true,
       email: true,
@@ -879,11 +967,11 @@ export async function listAdminUsers() {
 
     if (p.role === 'student') {
       roleFormatted = 'STUDENT';
-      const dept = p.studentProfile?.department?.code || p.studentProfile?.department?.name || 'CSE';
+      const dept = p.studentProfile?.department?.code || p.studentProfile?.department?.name || 'Unassigned';
       organization = `Dept: ${dept}`;
     } else if (p.role === 'faculty') {
       roleFormatted = 'FACULTY_MENTOR';
-      const dept = p.facultyProfile?.department?.code || p.facultyProfile?.department?.name || 'CSE';
+      const dept = p.facultyProfile?.department?.code || p.facultyProfile?.department?.name || 'Unassigned';
       const desig = p.facultyProfile?.designation || 'Professor';
       organization = `Dept: ${dept} • ${desig}`;
     } else if (p.role === 'mentor') {

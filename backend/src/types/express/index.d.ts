@@ -5,7 +5,7 @@
 // after auth middleware attaches it.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { AuthenticatedUser } from '../index';
+import { AuthenticatedSuperAdmin, AuthenticatedUser } from '../index';
 
 declare global {
   namespace Express {
@@ -15,6 +15,12 @@ declare global {
        * Undefined on unauthenticated / public routes.
        */
       user?: AuthenticatedUser;
+
+      /**
+       * Set exclusively by superAdminAuth.middleware after verifying the
+       * isolated Super Admin session cookie and token.
+       */
+      superAdmin?: AuthenticatedSuperAdmin;
     }
   }
 }

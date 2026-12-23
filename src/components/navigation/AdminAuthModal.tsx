@@ -1,7 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ShieldCheck, Lock, AlertCircle, X, RefreshCw } from 'lucide-react';
-import { loginUserBackend, logoutUserBackend } from '@/services/api/backendService';
+import {
+  isSuperAdminPreviewEnabled,
+  loginSuperAdminBackend,
+  logoutSuperAdminBackend,
+} from '@/services/api/superAdminService';
 
 export interface AdminAuthModalProps {
   onClose: () => void;
@@ -9,6 +13,7 @@ export interface AdminAuthModalProps {
 
 export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({ onClose }) => {
   const navigate = useNavigate();
+  const previewMode = import.meta.env.DEV === true && isSuperAdminPreviewEnabled();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -24,7 +29,7 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({ onClose }) => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
-  const handleAdminLoginSubmit = async (e: React.FormEvent) => {
+  const handleSuperAdminLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
     setLoading(true);
@@ -32,31 +37,29 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({ onClose }) => {
     const cleanEmail = email.trim().toLowerCase();
 
     try {
-      // Authenticate directly against the Express backend
-      const res = await loginUserBackend(cleanEmail, password, 'admin');
+      // Authenticate exclusively against the isolated Stage 1 Super Admin boundary
+      const res = await loginSuperAdminBackend(cleanEmail, password);
 
-      if (!res.success) {
+      if (!res.success || !res.user) {
         setLoading(false);
-        setErrorMsg(res.error || 'Administrator authentication failed.');
+        setErrorMsg(res.error || 'Super Admin authentication failed.');
         return;
       }
 
       // Enforce authoritative role verification returned by the backend
-      if (res.role !== 'admin') {
-        await logoutUserBackend();
+      if (res.user.role !== 'super_admin') {
+        await logoutSuperAdminBackend();
         setLoading(false);
-        setErrorMsg(
-          `Access Denied: Your account role is "${res.role}". Administrator privileges are required.`
-        );
+        setErrorMsg('Access Denied: Super Admin privileges are required.');
         return;
       }
 
       setLoading(false);
       onClose();
-      navigate('/admin');
+      navigate('/super-admin');
     } catch (err: any) {
       setLoading(false);
-      setErrorMsg(err.message || 'Administrator authentication failed.');
+      setErrorMsg(err?.message || 'Super Admin authentication failed.');
     }
   };
 
@@ -76,8 +79,10 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({ onClose }) => {
               <ShieldCheck className="w-6 h-6" />
             </div>
             <div>
-              <h2 className="text-lg font-bold">Interora TPO & Admin Access</h2>
-              <p className="text-xs text-slate-400">Protected Administrator Portal Entry</p>
+              <h2 className="text-lg font-bold">Interora Super Admin Access</h2>
+              <p className="text-xs text-slate-400">
+                Restricted Central Platform Governance Entry
+              </p>
             </div>
           </div>
         </div>
@@ -90,24 +95,24 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({ onClose }) => {
             </div>
           )}
 
-          <form onSubmit={handleAdminLoginSubmit} className="space-y-4">
+          <form onSubmit={handleSuperAdminLoginSubmit} className="space-y-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Admin Official Email
+                Super Admin Official Email
               </label>
               <input
                 type="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@interora.app"
+                placeholder="superadmin@interora.local"
                 className="w-full px-3.5 py-2.5 text-xs border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
               />
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Admin Passcode / Password
+                Super Admin Password
               </label>
               <input
                 type="password"
@@ -119,6 +124,11 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({ onClose }) => {
                 className="w-full px-3.5 py-2.5 text-xs border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
               />
             </div>
+
+            <p className="text-[11px] text-slate-500 leading-relaxed">
+              Institute TPOs and legacy Admin accounts should sign in through the regular{' '}
+              <span className="font-semibold text-slate-700">Sign In</span> page.
+            </p>
 
             <div className="pt-2 flex items-center justify-end space-x-3">
               <button
@@ -136,7 +146,7 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({ onClose }) => {
                 {loading ? (
                   <>
                     <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                    <span>Verifying Role...</span>
+                    <span>Verifying Super Admin...</span>
                   </>
                 ) : (
                   <>
@@ -147,6 +157,24 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({ onClose }) => {
               </button>
             </div>
           </form>
+
+          {previewMode && (
+            <div className="pt-3 border-t border-slate-200 flex items-center justify-between gap-3">
+              <span className="text-[11px] font-medium text-amber-700">
+                Dev Preview Active (<code className="font-mono">VITE_SUPER_ADMIN_PREVIEW=true</code>)
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  navigate('/super-admin');
+                }}
+                className="px-3 py-1.5 text-[11px] font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-lg transition-colors cursor-pointer shrink-0"
+              >
+                Open Preview Console
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>

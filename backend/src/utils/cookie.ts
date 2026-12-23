@@ -44,18 +44,49 @@ export function buildClearCookieOptions(): CookieOptions {
 }
 
 /**
+ * Returns security-hardened options for the isolated Super Admin session cookie.
+ * Scoped strictly to '/api/super-admin' so browsers never send it to regular routes.
+ */
+export function buildSuperAdminCookieOptions(maxAgeMs: number): CookieOptions {
+  return {
+    httpOnly: true,
+    secure: env.isProduction,
+    sameSite: env.isProduction ? 'strict' : 'lax',
+    maxAge: maxAgeMs,
+    path: '/api/super-admin',
+  };
+}
+
+/**
+ * Returns options to expire and clear the Super Admin session cookie.
+ * Uses matching path '/api/super-admin' without touching the regular session cookie.
+ */
+export function buildClearSuperAdminCookieOptions(): CookieOptions {
+  return {
+    httpOnly: true,
+    secure: env.isProduction,
+    sameSite: env.isProduction ? 'strict' : 'lax',
+    maxAge: 0,
+    path: '/api/super-admin',
+  };
+}
+
+/**
  * Parses a JWT_EXPIRES_IN-style string (e.g. '7d', '24h', '60m', '3600s')
  * into an equivalent millisecond value for use in cookie maxAge.
  */
-export function parseExpiryToMs(expiry: string): number {
+export function parseExpiryToMs(
+  expiry: string,
+  fallbackMs: number = 7 * 24 * 60 * 60 * 1000
+): number {
   const unit = expiry.slice(-1);
   const value = parseInt(expiry.slice(0, -1), 10);
-  if (isNaN(value) || value <= 0) return 7 * 24 * 60 * 60 * 1000; // fallback: 7d
+  if (isNaN(value) || value <= 0) return fallbackMs;
   switch (unit) {
     case 'd': return value * 24 * 60 * 60 * 1000;
     case 'h': return value * 60 * 60 * 1000;
     case 'm': return value * 60 * 1000;
     case 's': return value * 1000;
-    default:  return 7 * 24 * 60 * 60 * 1000;
+    default:  return fallbackMs;
   }
 }

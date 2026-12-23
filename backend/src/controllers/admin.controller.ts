@@ -2,7 +2,16 @@ import { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import * as adminService from '../services/admin.service';
 import { AppError } from '../middleware/errorHandler';
+import { requireActiveInstituteId } from '../middleware/auth.middleware';
+import { strongPasswordSchema } from '../validators/auth.validators';
 import type { ApiSuccess } from '../types';
+
+function parseOrThrow400<T>(schema: z.ZodType<T>, raw: unknown): T {
+  const result = schema.safeParse(raw);
+  if (result.success) return result.data;
+  const firstMsg = result.error.issues[0]?.message || 'Validation failed.';
+  throw new AppError(400, firstMsg);
+}
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -60,23 +69,39 @@ const createFacultySchema = z.object({
     .trim()
     .min(1, 'Faculty ID cannot be empty')
     .max(50),
-  department: z
-    .string({ required_error: 'Department is required' })
-    .trim()
-    .min(1, 'Department cannot be empty'),
+  departmentId: z
+    .string({ required_error: 'Department ID is required' })
+    .uuid('Department ID must be a valid UUID.'),
   designation: z.string().trim().max(100).optional(),
   phone: z.string().trim().max(30).optional(),
-  password: z.string().min(6).optional(),
+  password: strongPasswordSchema,
   batch: z.string().trim().max(20).optional(),
-});
+}).strict();
 
 const updateFacultySchema = z.object({
   name: z.string().trim().min(1).max(150).optional(),
-  department: z.string().trim().min(1).optional(),
+  departmentId: z.string().uuid('Department ID must be a valid UUID.').optional(),
   designation: z.string().trim().max(100).optional(),
   phone: z.string().trim().max(30).optional(),
   status: z.enum(['Active', 'Inactive']).optional(),
-});
+}).strict();
+
+const createHODSchema = z.object({
+  name: z
+    .string({ required_error: 'Name is required' })
+    .trim()
+    .min(1, 'Name cannot be empty')
+    .max(150),
+  email: z
+    .string({ required_error: 'Email is required' })
+    .email('A valid email address is required')
+    .trim()
+    .toLowerCase(),
+  departmentId: z
+    .string({ required_error: 'Department ID is required' })
+    .uuid('Department ID must be a valid UUID.'),
+  password: strongPasswordSchema,
+}).strict();
 
 // ── Controllers ───────────────────────────────────────────────────────────────
 
@@ -87,11 +112,17 @@ export async function getAdminMetricsController(
   next: NextFunction
 ): Promise<void> {
   try {
+    const callerInstituteId = await requireActiveInstituteId(req.user);
     const domain = req.query.domain as string | undefined;
     const dataYear = req.query.dataYear as string | undefined;
     const academicYear = req.query.academicYear as string | undefined;
 
-    const data = await adminService.getAdminMetrics(domain, dataYear, academicYear);
+    const data = await adminService.getAdminMetrics(
+      callerInstituteId,
+      domain,
+      dataYear,
+      academicYear
+    );
     res.status(200).json({ success: true, data });
   } catch (err) {
     next(err);
@@ -100,12 +131,13 @@ export async function getAdminMetricsController(
 
 /** GET /api/admin/metrics/filters */
 export async function getAdminFilterOptionsController(
-  _req: Request,
+  req: Request,
   res: Response<ApiSuccess>,
   next: NextFunction
 ): Promise<void> {
   try {
-    const data = await adminService.getAdminFilterOptions();
+    const callerInstituteId = await requireActiveInstituteId(req.user);
+    const data = await adminService.getAdminFilterOptions(callerInstituteId);
     res.status(200).json({ success: true, data });
   } catch (err) {
     next(err);
@@ -119,11 +151,17 @@ export async function exportAdminMetricsExcelController(
   next: NextFunction
 ): Promise<void> {
   try {
+    const callerInstituteId = await requireActiveInstituteId(req.user);
     const domain = req.query.domain as string | undefined;
     const dataYear = req.query.dataYear as string | undefined;
     const academicYear = req.query.academicYear as string | undefined;
 
-    const buffer = await adminService.generateAdminMetricsExcel(domain, dataYear, academicYear);
+    const buffer = await adminService.generateAdminMetricsExcel(
+      callerInstituteId,
+      domain,
+      dataYear,
+      academicYear
+    );
 
     res.setHeader('Content-Disposition', 'attachment; filename="system_analytics.xlsx"');
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -227,12 +265,13 @@ export async function sendCompanyInvitationController(
 
 /** GET /api/admin/faculty */
 export async function listFacultyController(
-  _req: Request,
+  req: Request,
   res: Response<ApiSuccess>,
   next: NextFunction
 ): Promise<void> {
   try {
-    const data = await adminService.listFacultyMentors();
+    const callerInstituteId = await requireActiveInstituteId(req.user);
+    const data = await adminService.listFacultyMentors(callerInstituteId);
     res.status(200).json({ success: true, data });
   } catch (err) {
     next(err);
@@ -246,8 +285,9 @@ export async function createFacultyController(
   next: NextFunction
 ): Promise<void> {
   try {
-    const input = createFacultySchema.parse(req.body);
-    const data = await adminService.createFacultyMentor(input);
+    const callerInstituteId = await requireActiveInstituteId(req.user);
+    const input = parseOrThrow400(createFacultySchema, req.body);
+    const data = await adminService.createFacultyMentor(input, callerInstituteId);
     res.status(201).json({
       success: true,
       message: `Faculty mentor "${data.name}" successfully registered.`,
@@ -265,9 +305,10 @@ export async function updateFacultyController(
   next: NextFunction
 ): Promise<void> {
   try {
+    const callerInstituteId = await requireActiveInstituteId(req.user);
     const id = extractIdParam(req);
-    const input = updateFacultySchema.parse(req.body);
-    const data = await adminService.updateFacultyMentor(id, input);
+    const input = parseOrThrow400(updateFacultySchema, req.body);
+    const data = await adminService.updateFacultyMentor(id, input, callerInstituteId);
     res.status(200).json({
       success: true,
       message: 'Faculty mentor updated successfully.',
@@ -285,8 +326,9 @@ export async function deleteFacultyController(
   next: NextFunction
 ): Promise<void> {
   try {
+    const callerInstituteId = await requireActiveInstituteId(req.user);
     const id = extractIdParam(req);
-    await adminService.deleteFacultyMentor(id);
+    await adminService.deleteFacultyMentor(id, callerInstituteId);
     res.status(200).json({
       success: true,
       message: 'Faculty mentor deleted successfully.',
@@ -298,12 +340,13 @@ export async function deleteFacultyController(
 
 /** GET /api/admin/applications */
 export async function listAdminApplicationsController(
-  _req: Request,
+  req: Request,
   res: Response<ApiSuccess>,
   next: NextFunction
 ): Promise<void> {
   try {
-    const data = await adminService.listAdminApplications();
+    const callerInstituteId = await requireActiveInstituteId(req.user);
+    const data = await adminService.listAdminApplications(callerInstituteId);
     res.status(200).json({
       success: true,
       data,
@@ -315,12 +358,13 @@ export async function listAdminApplicationsController(
 
 /** GET /api/admin/users */
 export async function listAdminUsersController(
-  _req: Request,
+  req: Request,
   res: Response<ApiSuccess>,
   next: NextFunction
 ): Promise<void> {
   try {
-    const data = await adminService.listAdminUsers();
+    const callerInstituteId = await requireActiveInstituteId(req.user);
+    const data = await adminService.listAdminUsers(callerInstituteId);
     res.status(200).json({
       success: true,
       data,
@@ -337,11 +381,13 @@ export async function createHODController(
   next: NextFunction
 ): Promise<void> {
   try {
-    const data = await adminService.createHODAccount(req.body);
-    res.status(201).json({ 
-      success: true, 
+    const callerInstituteId = await requireActiveInstituteId(req.user);
+    const input = parseOrThrow400(createHODSchema, req.body);
+    const data = await adminService.createHODAccount(input, callerInstituteId);
+    res.status(201).json({
+      success: true,
       message: 'HOD account created successfully',
-      data 
+      data,
     });
   } catch (err) {
     next(err);
@@ -351,9 +397,9 @@ export async function createHODController(
 const updateHODSchema = z.object({
   name: z.string().trim().min(1).max(150).optional(),
   email: z.string().email().trim().toLowerCase().optional(),
-  departmentId: z.string().optional(),
+  departmentId: z.string().uuid('Department ID must be a valid UUID.').optional(),
   status: z.enum(['active', 'inactive']).optional(),
-});
+}).strict();
 
 /** PATCH /api/admin/hod/:id */
 export async function updateHODController(
@@ -362,9 +408,10 @@ export async function updateHODController(
   next: NextFunction
 ): Promise<void> {
   try {
+    const callerInstituteId = await requireActiveInstituteId(req.user);
     const id = extractIdParam(req);
-    const input = updateHODSchema.parse(req.body);
-    const data = await adminService.updateHODAccount(id, input);
+    const input = parseOrThrow400(updateHODSchema, req.body);
+    const data = await adminService.updateHODAccount(id, input, callerInstituteId);
     res.status(200).json({
       success: true,
       message: 'HOD updated successfully.',

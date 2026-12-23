@@ -10,7 +10,9 @@ export interface StudentRegistrationInput {
   studentId: string;
   email: string;
   phone: string;
-  department: string;
+  instituteId: string;
+  departmentId: string;
+  department?: string;
   course: string;
   yearSemester: string;
   password: string;
@@ -98,7 +100,8 @@ export const registerStudentBackend = async (
       password: input.password,
       fullName: input.fullName.trim(),
       role: 'student',
-      departmentCode: input.department,
+      instituteId: input.instituteId,
+      departmentId: input.departmentId,
       phone: input.phone,
       course: input.course?.trim() || undefined,
     });
@@ -188,6 +191,7 @@ export interface AuthUser {
   fullName: string;
   role: UserRole;
   accountStatus: string;
+  instituteId?: string | null;
   departmentId?: string | null;
   phone?: string | null;
   avatarUrl?: string | null;
@@ -390,20 +394,40 @@ export const logoutUserBackend = async (): Promise<{ success: boolean; error?: s
   }
 };
 
-// 3.3 Departments Read (Express + Prisma Backend)
+// 3.3 Public Active-Institute & Departments Read (Express + Prisma Backend)
+export interface PublicInstituteSummary {
+  id: string;
+  code: string;
+  name: string;
+  city: string | null;
+  state: string | null;
+}
+
+export const fetchPublicInstitutesBackend = async (): Promise<PublicInstituteSummary[]> => {
+  try {
+    const res = await apiClient.get<PublicInstituteSummary[]>('/institutes/public');
+    return res.data || [];
+  } catch (err: any) {
+    console.error('[fetchPublicInstitutesBackend] Failed to fetch institutes:', err);
+    return [];
+  }
+};
+
 export interface DepartmentRecord {
   id: string;
   code: string;
   name: string;
   program: string;
+  instituteId: string | null;
   headOfDepartmentId: string | null;
   createdAt?: string;
   updatedAt?: string;
 }
 
-export const fetchDepartmentsBackend = async (): Promise<DepartmentRecord[]> => {
+export const fetchDepartmentsBackend = async (instituteId?: string): Promise<DepartmentRecord[]> => {
   try {
-    const res = await apiClient.get<DepartmentRecord[]>('/departments');
+    const query = instituteId ? `?instituteId=${encodeURIComponent(instituteId)}` : '';
+    const res = await apiClient.get<DepartmentRecord[]>(`/departments${query}`);
     return res.data || [];
   } catch (err: any) {
     console.error('[fetchDepartmentsBackend] Failed to fetch departments:', err);
@@ -2729,11 +2753,11 @@ export interface FacultyRegistrationInput {
   name: string;
   email: string;
   facultyId: string;
-  department: string;
+  departmentId: string;
   batch: string;
   designation: string;
   phone: string;
-  password?: string;
+  password: string;
 }
 
 
@@ -2743,7 +2767,8 @@ export interface FacultyMentorRecord {
   name: string;
   email: string;
   phone: string;
-  department: 'CSE' | 'IT' | 'AIML' | 'ECE';
+  department: string;
+  departmentId?: string;
   batch: 'CS1' | 'CS2' | 'CS3' | 'CS4';
   designation: string;
   tempPassword?: string;
@@ -2773,7 +2798,7 @@ export const deleteFacultyMentorBackend = async (id: string): Promise<{ success:
 
 export const updateFacultyMentorBackend = async (
   id: string,
-  updates: { name?: string; department?: string; status?: 'Active' | 'Inactive'; designation?: string; phone?: string }
+  updates: { name?: string; departmentId?: string; status?: 'Active' | 'Inactive'; designation?: string; phone?: string }
 ): Promise<{ success: boolean; error?: string }> => {
   try {
     await apiClient.patch(`/admin/faculty/${id}`, updates);

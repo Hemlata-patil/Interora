@@ -82,10 +82,15 @@ export const AdminApplications: React.FC = () => {
                 onChange={(e) => setDeptFilter(e.target.value)}
                 options={[
                   { value: 'ALL', label: 'All Departments' },
-                  { value: 'CSE', label: 'CSE' },
-                  { value: 'IT', label: 'IT' },
-                  { value: 'AIML', label: 'AIML' },
-                  { value: 'ECE', label: 'ECE' },
+                  ...Array.from(
+                    new Set(
+                      applications
+                        .map((a) => a.department)
+                        .filter((d): d is string => Boolean(d) && d !== 'Unassigned')
+                    )
+                  )
+                    .sort()
+                    .map((code) => ({ value: code, label: code })),
                 ]}
               />
             </div>

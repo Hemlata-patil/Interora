@@ -71,7 +71,7 @@ export const PlacementAnalytics: React.FC = () => {
           id,
           studentId,
           studentName: s.studentName,
-          department: s.department || 'CSE',
+          department: s.department || 'Unassigned',
           batchYear: s.batchYear || '2025',
           company: s.companyName || s.company || 'Not Specified',
           role: s.internshipTitle || s.role || 'Intern',

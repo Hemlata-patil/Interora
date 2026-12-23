@@ -61,6 +61,20 @@ export const env = {
   /** JWT expiry duration string, e.g. '7d', '24h' */
   JWT_EXPIRES_IN: optionalEnv('JWT_EXPIRES_IN', '7d'),
 
+  /** Require numeric tokenVersion on regular JWTs (enable after 1 full JWT_EXPIRES_IN cycle) */
+  get REQUIRE_TOKEN_VERSION() {
+    return optionalEnv('REQUIRE_TOKEN_VERSION', 'false').toLowerCase() === 'true';
+  },
+
+  /** Isolated Super Admin JWT signing secret (required in production; fail-closed if unset) */
+  SUPER_ADMIN_JWT_SECRET: optionalEnv('SUPER_ADMIN_JWT_SECRET', ''),
+
+  /** Super Admin JWT expiry duration string */
+  SUPER_ADMIN_JWT_EXPIRES_IN: optionalEnv('SUPER_ADMIN_JWT_EXPIRES_IN', '8h'),
+
+  /** Name of the HTTP-only Super Admin session cookie (scoped to /api/super-admin) */
+  SUPER_ADMIN_COOKIE_NAME: optionalEnv('SUPER_ADMIN_COOKIE_NAME', 'interora_sa_session'),
+
   /** Name of the HTTP-only session cookie */
   COOKIE_NAME: optionalEnv('COOKIE_NAME', 'interora_session'),
 
@@ -72,3 +86,22 @@ export const env = {
     return this.NODE_ENV === 'development';
   },
 } as const;
+
+export const MIN_SUPER_ADMIN_JWT_SECRET_LENGTH = 64;
+
+if (env.isProduction && !env.SUPER_ADMIN_JWT_SECRET) {
+  throw new Error('[env] Missing required environment variable in production: SUPER_ADMIN_JWT_SECRET');
+}
+
+if (env.SUPER_ADMIN_JWT_SECRET && env.SUPER_ADMIN_JWT_SECRET === env.JWT_SECRET) {
+  throw new Error('[env] SUPER_ADMIN_JWT_SECRET must be distinct from JWT_SECRET');
+}
+
+if (
+  env.isProduction &&
+  env.SUPER_ADMIN_JWT_SECRET.trim().length < MIN_SUPER_ADMIN_JWT_SECRET_LENGTH
+) {
+  throw new Error(
+    `[env] SUPER_ADMIN_JWT_SECRET must be at least ${MIN_SUPER_ADMIN_JWT_SECRET_LENGTH} characters in production`
+  );
+}

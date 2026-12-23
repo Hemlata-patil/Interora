@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { mockCompanyNotifications } from '@/features/faculty/mockData';
 import { logoutUserBackend } from '@/services/api/backendService';
+import { logoutSuperAdminBackend } from '@/services/api/superAdminService';
 
 import { resolveMediaUrl } from '@/utils/mediaUrl';
 
@@ -33,6 +34,11 @@ export const Header: React.FC<HeaderProps> = ({ role, avatarUrl, userName, onMen
   }, [avatarUrl]);
 
   const handleLogout = async () => {
+    if (role === 'super_admin') {
+      await logoutSuperAdminBackend();
+      navigate('/');
+      return;
+    }
     await logoutUserBackend();
     navigate('/login');
   };
@@ -87,7 +93,8 @@ export const Header: React.FC<HeaderProps> = ({ role, avatarUrl, userName, onMen
           <Menu className="w-5 h-5" />
         </button>
         <div className="hidden sm:block text-xs font-semibold uppercase tracking-wider text-slate-400">
-          Interora <span className="text-slate-200 mx-1">|</span> {role} Workspace
+          Interora <span className="text-slate-200 mx-1">|</span>{' '}
+          {role === 'super_admin' ? 'Super Admin Governance' : `${role} Workspace`}
         </div>
       </div>
 

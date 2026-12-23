@@ -10,6 +10,30 @@ import { z } from 'zod';
 
 // ── Register ─────────────────────────────────────────────────────────────────
 
+export const strongPasswordSchema = z
+  .string({ required_error: 'Password is required.' })
+  .refine((v) => v.trim().length > 0, {
+    message: 'Password cannot be blank or whitespace-only.',
+  })
+  .refine((v) => v === v.trim(), {
+    message: 'Password must not contain leading or trailing whitespace.',
+  })
+  .refine((v) => v.length >= 12, {
+    message: 'Password must be at least 12 characters.',
+  })
+  .refine((v) => Buffer.byteLength(v, 'utf8') <= 72, {
+    message: 'Password cannot exceed 72 UTF-8 bytes.',
+  })
+  .refine((v) => /[A-Z]/.test(v) && /[a-z]/.test(v), {
+    message: 'Password must contain both uppercase and lowercase letters.',
+  })
+  .refine((v) => /[0-9]/.test(v), {
+    message: 'Password must contain at least one number.',
+  })
+  .refine((v) => /[^A-Za-z0-9\s]/.test(v), {
+    message: 'Password must contain at least one special character.',
+  });
+
 export const registerSchema = z.object({
   email: z
     .string({ required_error: 'Email is required' })
@@ -36,10 +60,28 @@ export const registerSchema = z.object({
     .default('student'),
 
   phone: z.string().trim().max(30).optional().nullable(),
+  instituteId: z.string().uuid('Institute ID must be a valid UUID.').optional(),
+  departmentId: z.string().uuid('Department ID must be a valid UUID.').optional(),
   departmentCode: z.string().optional(),
-  departmentId: z.string().optional(),
   course: z.string().optional(),
   studentId: z.string().optional(),
+}).superRefine((data, ctx) => {
+  if (data.role === 'student') {
+    if (!data.instituteId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['instituteId'],
+        message: 'Institute selection is required for student registration.',
+      });
+    }
+    if (!data.departmentId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['departmentId'],
+        message: 'Department selection is required for student registration.',
+      });
+    }
+  }
 });
 
 export type RegisterInput = z.infer<typeof registerSchema>;

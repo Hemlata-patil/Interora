@@ -11,7 +11,7 @@ export const AdminHODs: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
 
   const [showForm, setShowForm] = useState(false);
-  const [hodForm, setHodForm] = useState({ name: '', email: '', departmentId: '' });
+  const [hodForm, setHodForm] = useState({ name: '', email: '', departmentId: '', password: '' });
 
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState({ name: '', email: '', departmentId: '', status: 'active' });
@@ -39,17 +39,21 @@ export const AdminHODs: React.FC = () => {
 
   const handleCreateHod = async () => {
     try {
-      if (!hodForm.name || !hodForm.email || !hodForm.departmentId) {
-        alert('Please fill all fields');
+      if (!hodForm.name || !hodForm.email || !hodForm.departmentId || !hodForm.password) {
+        alert('Please fill name, email, department, and a strong password.');
+        return;
+      }
+      if (hodForm.password.length < 12) {
+        alert('Password must be at least 12 characters with upper, lower, number, and special character.');
         return;
       }
       await apiClient.post('/admin/hod', hodForm);
       alert('HOD created successfully');
       setShowForm(false);
-      setHodForm({ name: '', email: '', departmentId: '' });
+      setHodForm({ name: '', email: '', departmentId: '', password: '' });
       loadData();
     } catch (err: any) {
-      alert(err.response?.data?.error?.message || err.message || 'Failed to create HOD');
+      alert(err.message || 'Failed to create HOD');
     }
   };
 
@@ -109,6 +113,7 @@ export const AdminHODs: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <Input placeholder="Full Name" value={hodForm.name} onChange={(e) => setHodForm({...hodForm, name: e.target.value})} />
             <Input placeholder="Email Address" type="email" value={hodForm.email} onChange={(e) => setHodForm({...hodForm, email: e.target.value})} />
+            <Input placeholder="Initial Strong Password (min 12 chars)" type="password" value={hodForm.password} onChange={(e) => setHodForm({...hodForm, password: e.target.value})} />
             <div className="md:col-span-2">
               <select 
                 className="w-full border border-slate-200 rounded p-2 text-sm"

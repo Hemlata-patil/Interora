@@ -29,7 +29,12 @@ router.get(
 );
 
 // ── Shared single application view & status management ───────────────────────
-router.get('/:id', authenticate, getApplicationByIdController);
+router.get(
+  '/:id',
+  authenticate,
+  requireRole('student', 'company', 'admin'),
+  getApplicationByIdController
+);
 router.patch(
   '/:id/status',
   authenticate,

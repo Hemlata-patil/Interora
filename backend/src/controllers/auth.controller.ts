@@ -8,6 +8,7 @@ import {
   parseSchema,
 } from '../validators/auth.validators';
 import { buildCookieOptions, buildClearCookieOptions, parseExpiryToMs } from '../utils/cookie';
+import { extractClientIp } from '../middleware/rateLimit.middleware';
 import { env } from '../config/env';
 import { AppError } from '../middleware/errorHandler';
 import type { ApiSuccess, ApiError } from '../types';
@@ -80,7 +81,9 @@ export async function loginController(
     }
 
     // 2. Validate credentials + issue token
-    const { user, token } = await authService.login(parsed.data);
+    const { user, token } = await authService.login(parsed.data, {
+      ipAddress: extractClientIp(req),
+    });
 
     // 3. Set HTTP-only session cookie
     const maxAge = parseExpiryToMs(env.JWT_EXPIRES_IN);

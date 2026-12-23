@@ -63,10 +63,14 @@ export function invalidateHodCache(hodId: string): void {
   }
 }
 
-export async function getDashboardMetrics(hodId: string, forceRefresh = false) {
+export async function getDashboardMetrics(
+  hodId: string,
+  instituteId: string,
+  forceRefresh = false
+) {
   return getCachedOrLoad(
     hodId,
-    'dashboard',
+    `${instituteId}:dashboard`,
     async () => {
       const rows = await prisma.$queryRaw<
         Array<{
@@ -98,7 +102,9 @@ export async function getDashboardMetrics(hodId: string, forceRefresh = false) {
             WHERE ia.status = 'active' AND sp.department_id = d.id
           ) AS "activeInternships"
         FROM departments d
+        JOIN institutes i ON i.id = d.institute_id AND i.status = 'active'
         WHERE d.head_of_department_id = ${hodId}::uuid
+          AND d.institute_id = ${instituteId}::uuid
         LIMIT 1
       `;
 
@@ -124,10 +130,14 @@ export async function getDashboardMetrics(hodId: string, forceRefresh = false) {
   );
 }
 
-export async function getDepartmentFaculty(hodId: string, forceRefresh = false) {
+export async function getDepartmentFaculty(
+  hodId: string,
+  instituteId: string,
+  forceRefresh = false
+) {
   return getCachedOrLoad(
     hodId,
-    'faculty',
+    `${instituteId}:faculty`,
     async () => {
       const rows = await prisma.$queryRaw<
         Array<{
@@ -157,9 +167,11 @@ export async function getDepartmentFaculty(hodId: string, forceRefresh = false) 
           p.email,
           p.account_status::text AS "accountStatus"
         FROM departments d
+        JOIN institutes i ON i.id = d.institute_id AND i.status = 'active'
         LEFT JOIN faculty_profiles fp ON fp.department_id = d.id
         LEFT JOIN profiles p ON p.id = fp.id
         WHERE d.head_of_department_id = ${hodId}::uuid
+          AND d.institute_id = ${instituteId}::uuid
         ORDER BY p.full_name ASC NULLS LAST
       `;
 
@@ -189,10 +201,14 @@ export async function getDepartmentFaculty(hodId: string, forceRefresh = false) 
   );
 }
 
-export async function getDepartmentStudents(hodId: string, forceRefresh = false) {
+export async function getDepartmentStudents(
+  hodId: string,
+  instituteId: string,
+  forceRefresh = false
+) {
   return getCachedOrLoad(
     hodId,
-    'students',
+    `${instituteId}:students`,
     async () => {
       const rows = await prisma.$queryRaw<
         Array<{
@@ -220,6 +236,7 @@ export async function getDepartmentStudents(hodId: string, forceRefresh = false)
           p.email,
           COALESCE(fm.mappings, '[]'::json) AS "facultyMappings"
         FROM departments d
+        JOIN institutes i ON i.id = d.institute_id AND i.status = 'active'
         LEFT JOIN student_profiles sp ON sp.department_id = d.id
         LEFT JOIN profiles p ON p.id = sp.id
         LEFT JOIN LATERAL (
@@ -245,6 +262,7 @@ export async function getDepartmentStudents(hodId: string, forceRefresh = false)
           WHERE fsa.student_id = sp.id
         ) fm ON sp.id IS NOT NULL
         WHERE d.head_of_department_id = ${hodId}::uuid
+          AND d.institute_id = ${instituteId}::uuid
         ORDER BY p.full_name ASC NULLS LAST
       `;
 
@@ -273,10 +291,14 @@ export async function getDepartmentStudents(hodId: string, forceRefresh = false)
   );
 }
 
-export async function getDepartmentInternships(hodId: string, forceRefresh = false) {
+export async function getDepartmentInternships(
+  hodId: string,
+  instituteId: string,
+  forceRefresh = false
+) {
   return getCachedOrLoad(
     hodId,
-    'internships',
+    `${instituteId}:internships`,
     async () => {
       const rows = await prisma.$queryRaw<
         Array<{
@@ -312,6 +334,7 @@ export async function getDepartmentInternships(hodId: string, forceRefresh = fal
           cp.industry_domain AS "industryDomain",
           fp_prof.full_name AS "facultyFullName"
         FROM departments d
+        JOIN institutes i ON i.id = d.institute_id AND i.status = 'active'
         LEFT JOIN student_profiles sp ON sp.department_id = d.id
         LEFT JOIN internship_assignments ia ON ia.student_id = sp.id
         LEFT JOIN profiles sp_prof ON sp_prof.id = sp.id
@@ -319,6 +342,7 @@ export async function getDepartmentInternships(hodId: string, forceRefresh = fal
         LEFT JOIN faculty_profiles fp ON fp.id = ia.faculty_mentor_id
         LEFT JOIN profiles fp_prof ON fp_prof.id = fp.id
         WHERE d.head_of_department_id = ${hodId}::uuid
+          AND d.institute_id = ${instituteId}::uuid
         ORDER BY ia.created_at DESC NULLS LAST
       `;
 
@@ -360,21 +384,29 @@ export async function getDepartmentInternships(hodId: string, forceRefresh = fal
   );
 }
 
-export async function getDashboardOverview(hodId: string, forceRefresh = false) {
+export async function getDashboardOverview(
+  hodId: string,
+  instituteId: string,
+  forceRefresh = false
+) {
   const [metrics, students, faculty, internships] = await Promise.all([
-    getDashboardMetrics(hodId, forceRefresh),
-    getDepartmentStudents(hodId, forceRefresh),
-    getDepartmentFaculty(hodId, forceRefresh),
-    getDepartmentInternships(hodId, forceRefresh),
+    getDashboardMetrics(hodId, instituteId, forceRefresh),
+    getDepartmentStudents(hodId, instituteId, forceRefresh),
+    getDepartmentFaculty(hodId, instituteId, forceRefresh),
+    getDepartmentInternships(hodId, instituteId, forceRefresh),
   ]);
 
   return { metrics, students, faculty, internships };
 }
 
-export async function getDepartmentStudentProgress(hodId: string, forceRefresh = false) {
+export async function getDepartmentStudentProgress(
+  hodId: string,
+  instituteId: string,
+  forceRefresh = false
+) {
   return getCachedOrLoad(
     hodId,
-    'progress',
+    `${instituteId}:progress`,
     async () => {
       const rows = await prisma.$queryRaw<
         Array<{
@@ -414,6 +446,7 @@ export async function getDepartmentStudentProgress(hodId: string, forceRefresh =
           COALESCE(w.total, 0)::int AS "workLogsCount",
           e.avg_rating AS "avgEvaluationRating"
         FROM departments d
+        JOIN institutes i ON i.id = d.institute_id AND i.status = 'active'
         LEFT JOIN student_profiles sp ON sp.department_id = d.id
         LEFT JOIN profiles pr ON pr.id = sp.id
         LEFT JOIN LATERAL (
@@ -450,6 +483,7 @@ export async function getDepartmentStudentProgress(hodId: string, forceRefresh =
           FROM evaluations WHERE assignment_id = ia.id
         ) e ON ia.id IS NOT NULL
         WHERE d.head_of_department_id = ${hodId}::uuid
+          AND d.institute_id = ${instituteId}::uuid
         ORDER BY (ia.id IS NULL) ASC, pr.full_name ASC NULLS LAST
       `;
 
@@ -495,11 +529,16 @@ export async function getDepartmentStudentProgress(hodId: string, forceRefresh =
   );
 }
 
-export async function assignFacultyToStudent(hodId: string, studentId: string, facultyId: string) {
+export async function assignFacultyToStudent(
+  hodId: string,
+  instituteId: string,
+  studentId: string,
+  facultyId: string
+) {
   const department = await prisma.department.findFirst({
-    where: { headOfDepartmentId: hodId },
+    where: { headOfDepartmentId: hodId, instituteId },
   });
-  if (!department) throw new AppError(404, 'No department assigned.');
+  if (!department) throw new AppError(404, 'No department assigned in your institute.');
 
   // Validate student is in dept
   const student = await prisma.studentProfile.findFirst({
@@ -559,7 +598,11 @@ export interface BulkAssignInput {
   reassignExisting?: boolean;
 }
 
-export async function bulkAssignFacultyToStudents(hodId: string, input: BulkAssignInput) {
+export async function bulkAssignFacultyToStudents(
+  hodId: string,
+  instituteId: string,
+  input: BulkAssignInput
+) {
   const { studentIds, facultyId, reassignExisting = false } = input;
 
   if (!Array.isArray(studentIds) || studentIds.length === 0) {
@@ -567,9 +610,9 @@ export async function bulkAssignFacultyToStudents(hodId: string, input: BulkAssi
   }
 
   const department = await prisma.department.findFirst({
-    where: { headOfDepartmentId: hodId },
+    where: { headOfDepartmentId: hodId, instituteId },
   });
-  if (!department) throw new AppError(404, 'No department assigned.');
+  if (!department) throw new AppError(404, 'No department assigned in your institute.');
 
   // Verify faculty belongs to HOD's department and is active
   const faculty = await prisma.facultyProfile.findFirst({
@@ -698,11 +741,15 @@ export interface CreateFacultyInput {
   password?: string;
 }
 
-export async function createDepartmentFaculty(hodId: string, input: CreateFacultyInput) {
+export async function createDepartmentFaculty(
+  hodId: string,
+  instituteId: string,
+  input: CreateFacultyInput
+) {
   const department = await prisma.department.findFirst({
-    where: { headOfDepartmentId: hodId },
+    where: { headOfDepartmentId: hodId, instituteId },
   });
-  if (!department) throw new AppError(404, 'No department assigned.');
+  if (!department) throw new AppError(404, 'No department assigned in your institute.');
 
   const cleanEmail = input.email.trim().toLowerCase();
 
@@ -713,8 +760,8 @@ export async function createDepartmentFaculty(hodId: string, input: CreateFacult
     throw new AppError(409, 'An account with this email already exists.');
   }
 
-  if (!input.password || input.password.length < 8) {
-    throw new AppError(400, 'Password is required and must be at least 8 characters long.');
+  if (!input.password || input.password.length < 12) {
+    throw new AppError(400, 'A strong password of at least 12 characters is required.');
   }
 
   const passwordHash = await bcrypt.hash(input.password, BCRYPT_ROUNDS);
@@ -728,6 +775,7 @@ export async function createDepartmentFaculty(hodId: string, input: CreateFacult
         accountStatus: 'active',
         passwordHash,
         phone: input.phone?.trim() || null,
+        instituteId,
       },
     });
 
@@ -748,16 +796,22 @@ export async function createDepartmentFaculty(hodId: string, input: CreateFacult
     id: result.profile.id,
     name: result.profile.fullName,
     email: result.profile.email,
+    instituteId,
   };
 }
 
-export async function updateFacultyStatus(hodId: string, facultyId: string, status: 'active' | 'inactive') {
+export async function updateFacultyStatus(
+  hodId: string,
+  instituteId: string,
+  facultyId: string,
+  status: 'active' | 'inactive'
+) {
   const department = await prisma.department.findFirst({
-    where: { headOfDepartmentId: hodId },
+    where: { headOfDepartmentId: hodId, instituteId },
   });
-  if (!department) throw new AppError(404, 'No department assigned.');
+  if (!department) throw new AppError(404, 'No department assigned in your institute.');
 
-  // Verify faculty belongs to HOD's department
+  // Verify faculty belongs to HOD's department and institute
   const faculty = await prisma.facultyProfile.findFirst({
     where: { id: facultyId, departmentId: department.id },
   });
@@ -765,7 +819,10 @@ export async function updateFacultyStatus(hodId: string, facultyId: string, stat
 
   const updated = await prisma.profile.update({
     where: { id: facultyId },
-    data: { accountStatus: status },
+    data: {
+      accountStatus: status,
+      ...(status === 'inactive' ? { tokenVersion: { increment: 1 } } : {}),
+    },
   });
 
   invalidateHodCache(hodId);

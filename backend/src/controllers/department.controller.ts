@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import * as departmentService from '../services/department.service';
 import { AppError } from '../middleware/errorHandler';
+import { requireActiveInstituteId } from '../middleware/auth.middleware';
 import type { ApiSuccess, ApiError } from '../types';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -79,8 +80,39 @@ export async function listDepartmentsController(
   try {
     const sortBy = req.query.sortBy === 'code' ? 'code' : 'name';
     const sortOrder = req.query.sortOrder === 'desc' ? 'desc' : 'asc';
+    const rawInst = req.query.instituteId;
+    const requestedInstituteId =
+      typeof rawInst === 'string' && rawInst.trim().length > 0 ? rawInst.trim() : null;
 
-    const departments = await departmentService.listDepartments({ sortBy, sortOrder });
+    let instituteId: string;
+    let requireActive = false;
+
+    if (requestedInstituteId) {
+      if (!UUID_REGEX.test(requestedInstituteId)) {
+        throw new AppError(400, 'Invalid instituteId format. Expected a valid UUID.');
+      }
+      if (req.user && req.user.role !== 'company' && req.user.role !== 'mentor') {
+        const callerInstituteId = await requireActiveInstituteId(req.user);
+        if (callerInstituteId !== requestedInstituteId) {
+          throw new AppError(403, 'Access denied. Cannot list departments for another institute.');
+        }
+        instituteId = callerInstituteId;
+      } else {
+        instituteId = requestedInstituteId;
+        requireActive = true;
+      }
+    } else if (req.user) {
+      instituteId = await requireActiveInstituteId(req.user);
+    } else {
+      throw new AppError(400, 'instituteId query parameter is required.');
+    }
+
+    const departments = await departmentService.listDepartments({
+      instituteId,
+      sortBy,
+      sortOrder,
+      requireActiveInstitute: requireActive,
+    });
 
     const body: ApiSuccess<typeof departments> = {
       success: true,
@@ -100,8 +132,9 @@ export async function getDepartmentByIdController(
   next: NextFunction
 ): Promise<void> {
   try {
+    const callerInstituteId = await requireActiveInstituteId(req.user);
     const id = extractIdParam(req);
-    const department = await departmentService.getDepartmentById(id);
+    const department = await departmentService.getDepartmentById(id, callerInstituteId);
 
     const body: ApiSuccess<typeof department> = {
       success: true,
@@ -121,6 +154,7 @@ export async function createDepartmentController(
   next: NextFunction
 ): Promise<void> {
   try {
+    const callerInstituteId = await requireActiveInstituteId(req.user);
     const parsed = createDepartmentSchema.safeParse(req.body);
     if (!parsed.success) {
       const errors: Record<string, string[]> = {};
@@ -138,7 +172,7 @@ export async function createDepartmentController(
       return;
     }
 
-    const department = await departmentService.createDepartment(parsed.data);
+    const department = await departmentService.createDepartment(parsed.data, callerInstituteId);
 
     const body: ApiSuccess<typeof department> = {
       success: true,
@@ -159,6 +193,7 @@ export async function updateDepartmentController(
   next: NextFunction
 ): Promise<void> {
   try {
+    const callerInstituteId = await requireActiveInstituteId(req.user);
     const id = extractIdParam(req);
 
     const parsed = updateDepartmentSchema.safeParse(req.body);
@@ -178,7 +213,7 @@ export async function updateDepartmentController(
       return;
     }
 
-    const department = await departmentService.updateDepartment(id, parsed.data);
+    const department = await departmentService.updateDepartment(id, parsed.data, callerInstituteId);
 
     const body: ApiSuccess<typeof department> = {
       success: true,
@@ -199,9 +234,10 @@ export async function deleteDepartmentController(
   next: NextFunction
 ): Promise<void> {
   try {
+    const callerInstituteId = await requireActiveInstituteId(req.user);
     const id = extractIdParam(req);
 
-    const result = await departmentService.deleteDepartment(id);
+    const result = await departmentService.deleteDepartment(id, callerInstituteId);
 
     const body: ApiSuccess<typeof result> = {
       success: true,

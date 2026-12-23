@@ -58,7 +58,20 @@ export async function main(): Promise<SeedSummary> {
   const passwordHash = await bcrypt.hash(DEMO_PASSWORD, BCRYPT_ROUNDS);
   console.log('[Seed] Password hash generated with bcrypt (12 rounds).');
 
-  // 2. Baseline Departments (CSE, IT, ECE)
+  // 2. Demo Institute + Baseline Departments (CSE, IT, ECE)
+  // Uses findFirst({ instituteId, code }) so seed stays compatible both before
+  // and after Stage 4B-2D replaces global Department.code @unique with @@unique([instituteId, code]).
+  const demoInstitute = await prisma.institute.upsert({
+    where: { code: 'INTERORA-DEMO' },
+    update: {},
+    create: {
+      code: 'INTERORA-DEMO',
+      name: 'Interora Demo Institute',
+      status: 'active',
+    },
+    select: { id: true, code: true },
+  });
+
   const departmentsData = [
     { code: 'CSE', name: 'Computer Science & Engineering', program: 'B.Tech' },
     { code: 'IT', name: 'Information Technology', program: 'B.Tech' },
@@ -68,23 +81,28 @@ export async function main(): Promise<SeedSummary> {
   const departmentMap = new Map<string, { id: string; code: string; name: string }>();
 
   for (const dept of departmentsData) {
-    const existing = await prisma.department.findUnique({
-      where: { code: dept.code },
+    const existing = await prisma.department.findFirst({
+      where: { instituteId: demoInstitute.id, code: dept.code },
     });
 
-    const record = await prisma.department.upsert({
-      where: { code: dept.code },
-      update: {
-        name: dept.name,
-        program: dept.program,
-      },
-      create: {
-        code: dept.code,
-        name: dept.name,
-        program: dept.program,
-      },
-      select: { id: true, code: true, name: true },
-    });
+    const record = existing
+      ? await prisma.department.update({
+          where: { id: existing.id },
+          data: {
+            name: dept.name,
+            program: dept.program,
+          },
+          select: { id: true, code: true, name: true },
+        })
+      : await prisma.department.create({
+          data: {
+            code: dept.code,
+            name: dept.name,
+            program: dept.program,
+            instituteId: demoInstitute.id,
+          },
+          select: { id: true, code: true, name: true },
+        });
 
     if (existing) {
       summary.departmentsUpdated++;

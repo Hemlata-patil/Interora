@@ -113,10 +113,8 @@ export const StudentOnboarding: React.FC = () => {
     const init = async () => {
       if (!cachedUser) setLoading(true);
       try {
-        const [user, deptList] = await Promise.all([
-          getCurrentUserBackend().catch(() => null),
-          fetchDepartmentsBackend().catch(() => []),
-        ]);
+        const user = await getCurrentUserBackend().catch(() => null);
+        const deptList = await fetchDepartmentsBackend(user?.instituteId ?? undefined).catch(() => []);
 
         if (!isMounted) return;
 
