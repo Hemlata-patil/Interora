@@ -136,6 +136,7 @@ export function isValidStudentId(val?: string | null): boolean {
   // Reject auto-generated database placeholder pattern STU-XXXXXXXX (8 hex chars)
   if (/^STU-[0-9a-fA-F]{8}$/i.test(trimmed)) return false;
   if (/^CS2026-089$/i.test(trimmed)) return false; // mock ID
+  if (/^CS[1-4]$/i.test(trimmed)) return false; // batch division code, not a student roll number
   return true;
 }
 
@@ -177,7 +178,7 @@ export function calculateProfileCompletion(profile?: StudentProfileLike | null):
       id: 'fullName',
       label: 'Full Name',
       category: 'Personal Information',
-      weight: 15,
+      weight: 10,
       isValid: fullNameValid,
       missingHint: 'Provide your official full legal name',
     },
@@ -185,7 +186,7 @@ export function calculateProfileCompletion(profile?: StudentProfileLike | null):
       id: 'email',
       label: 'Email Address',
       category: 'Personal Information',
-      weight: 15,
+      weight: 10,
       isValid: emailValid,
       missingHint: 'Enter a valid student or institutional email',
     },
@@ -193,7 +194,7 @@ export function calculateProfileCompletion(profile?: StudentProfileLike | null):
       id: 'phone',
       label: 'Mobile Contact Number',
       category: 'Personal Information',
-      weight: 15,
+      weight: 10,
       isValid: phoneValid,
       missingHint: 'Provide an active mobile contact number (min 7 digits)',
     },
@@ -201,7 +202,7 @@ export function calculateProfileCompletion(profile?: StudentProfileLike | null):
       id: 'department',
       label: 'Department / Branch',
       category: 'Academic Information',
-      weight: 15,
+      weight: 10,
       isValid: deptValid,
       missingHint: 'Select your enrolled academic engineering department',
     },
@@ -209,7 +210,7 @@ export function calculateProfileCompletion(profile?: StudentProfileLike | null):
       id: 'course',
       label: 'Course / Degree Program',
       category: 'Academic Information',
-      weight: 10,
+      weight: 15,
       isValid: courseValid,
       missingHint: 'Specify degree (e.g. B.Tech Computer Science, BE, MCA)',
     },
@@ -217,7 +218,7 @@ export function calculateProfileCompletion(profile?: StudentProfileLike | null):
       id: 'studentId',
       label: 'Student Roll No / ID',
       category: 'Academic Information',
-      weight: 10,
+      weight: 15,
       isValid: rollValid,
       missingHint: 'Provide your campus roll number or college PRN',
     },
@@ -225,7 +226,7 @@ export function calculateProfileCompletion(profile?: StudentProfileLike | null):
       id: 'skills',
       label: 'Technical Skills (Minimum 2)',
       category: 'Skills & Competencies',
-      weight: 10,
+      weight: 15,
       isValid: skillsValid,
       missingHint: 'Add at least 2 technical competencies',
     },
@@ -233,7 +234,7 @@ export function calculateProfileCompletion(profile?: StudentProfileLike | null):
       id: 'preferredRoles',
       label: 'Target Career Role(s)',
       category: 'Career Goals',
-      weight: 10,
+      weight: 15,
       isValid: rolesValid,
       missingHint: 'Specify at least 1 target job or internship role',
     },

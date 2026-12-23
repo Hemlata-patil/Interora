@@ -6,6 +6,8 @@
 // Tokens are NEVER stored in localStorage or accessible to client-side scripts.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { getFriendlyErrorMessage } from '@/utils/friendlyError';
+
 export interface ApiResponse<T = unknown> {
   success: boolean;
   message?: string;
@@ -93,10 +95,11 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<A
   try {
     response = await fetch(url, fetchOptions);
   } catch (networkErr: any) {
+    console.error('[API Client] Network/timeout error:', networkErr);
     if (controller.signal.aborted) {
-      throw new ApiClientError(408, `Request timed out after ${timeoutMs}ms. Please check your connection.`);
+      throw new ApiClientError(408, getFriendlyErrorMessage(networkErr, { statusCode: 408 }));
     }
-    throw new ApiClientError(0, networkErr.message || 'Network request failed. Is the backend server running?');
+    throw new ApiClientError(0, getFriendlyErrorMessage(networkErr, { statusCode: 0 }));
   } finally {
     clearTimeout(timer);
   }
@@ -116,11 +119,12 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<A
   }
 
   if (!response.ok) {
-    const errorMsg =
+    const rawErrorMsg =
       parsed?.message ||
       (parsed?.errors ? Object.values(parsed.errors).flat().join(', ') : response.statusText) ||
       'Request failed';
-    throw new ApiClientError(response.status, errorMsg, parsed?.errors);
+    const friendlyMsg = getFriendlyErrorMessage(rawErrorMsg, { statusCode: response.status });
+    throw new ApiClientError(response.status, friendlyMsg, parsed?.errors);
   }
 
   return parsed as ApiResponse<T>;

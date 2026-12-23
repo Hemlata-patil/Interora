@@ -1,8 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { PageHeader, Card, Badge, ProgressBar, StatCard, EmptyState } from '@/components';
 import {
-  initialMockMilestones,
-  initialMockEvaluations,
   calculateMilestoneProgress,
   calculateOverallProgress,
   calculateOverallEvaluationScore,
@@ -20,8 +18,8 @@ import {
 
 export const MilestonesPage: React.FC = () => {
   const [activeInternship, setActiveInternship] = useState<ActiveStudentInternshipRecord | null>(null);
-  const [milestones, setMilestones] = useState<MilestoneRecord[]>(initialMockMilestones);
-  const [evaluations, setEvaluations] = useState<EvaluationRecord[]>(initialMockEvaluations);
+  const [milestones, setMilestones] = useState<MilestoneRecord[]>([]);
+  const [evaluations, setEvaluations] = useState<EvaluationRecord[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
 
   const loadMilestoneData = async () => {
@@ -135,7 +133,7 @@ export const MilestonesPage: React.FC = () => {
           action={
             <Link to="/student/internships">
               <span className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold shadow-xs transition-colors">
-                Browse Internships â†’
+                Browse Internships →
               </span>
             </Link>
           }
@@ -161,7 +159,7 @@ export const MilestonesPage: React.FC = () => {
               <Badge variant="emerald">Active Enrollment</Badge>
             </div>
             <p className="text-slate-600 font-semibold mt-0.5">
-              {activeInternship.companyName} â€¢ <span className="text-slate-500 font-normal">{activeInternship.duration} ({activeInternship.workMode})</span>
+              {activeInternship.companyName} • <span className="text-slate-500 font-normal">{activeInternship.duration} ({activeInternship.workMode})</span>
             </p>
           </div>
 

@@ -7,10 +7,27 @@ import type { InternshipRecord } from '../data/mockInternships';
 export interface InternshipCardProps {
   internship: InternshipRecord;
   hasApplied?: boolean;
+  applicationStatus?: string;
+  appliedDate?: string;
   onApply?: () => void;
 }
 
-export const InternshipCard: React.FC<InternshipCardProps> = ({ internship, hasApplied, onApply }) => {
+const getAppStatusVariant = (status?: string): 'emerald' | 'indigo' | 'amber' | 'rose' | 'sky' | 'neutral' => {
+  const s = (status || '').toLowerCase();
+  if (s.includes('select')) return 'emerald';
+  if (s.includes('shortlist') || s.includes('approved')) return 'indigo';
+  if (s.includes('reject')) return 'rose';
+  if (s.includes('review')) return 'sky';
+  return 'amber';
+};
+
+export const InternshipCard: React.FC<InternshipCardProps> = ({
+  internship,
+  hasApplied,
+  applicationStatus,
+  appliedDate,
+  onApply,
+}) => {
   return (
     <Card className="hover:border-slate-300 transition-all">
       <div className="space-y-4">
@@ -66,12 +83,19 @@ export const InternshipCard: React.FC<InternshipCardProps> = ({ internship, hasA
 
         {/* Card Actions Footer */}
         <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-3">
-          <span className="text-[11px] text-slate-400">Posted on {internship.postedDate}</span>
+          <span className="text-[11px] text-slate-400">
+            {hasApplied && appliedDate ? `Applied on ${appliedDate}` : `Posted on ${internship.postedDate}`}
+          </span>
           <div className="flex items-center space-x-2">
             {hasApplied ? (
-              <Button variant="secondary" size="sm" disabled className="bg-emerald-50 text-emerald-700 border-emerald-200">
-                Applied
-              </Button>
+              <>
+                {applicationStatus && (
+                  <Badge variant={getAppStatusVariant(applicationStatus)}>{applicationStatus}</Badge>
+                )}
+                <Button variant="secondary" size="sm" disabled className="bg-emerald-50 text-emerald-700 border-emerald-200">
+                  Applied
+                </Button>
+              </>
             ) : onApply ? (
               <Button variant="primary" size="sm" onClick={onApply}>
                 Apply Now

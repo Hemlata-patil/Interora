@@ -1,5 +1,4 @@
 import { Request, Response, NextFunction } from 'express';
-import { env } from '../config/env';
 import type { ApiError } from '../types';
 import { isDatabaseConnectionError } from '../services/prisma.service';
 
@@ -27,6 +26,28 @@ export class AppError extends Error {
   }
 }
 
+function looksTechnicalError(message: string): boolean {
+  const lower = message.toLowerCase();
+  return (
+    lower.includes('prisma') ||
+    lower.includes('ep-') ||
+    lower.includes('.neon.tech') ||
+    lower.includes('postgresql://') ||
+    lower.includes('postgres://') ||
+    lower.includes('econn') ||
+    lower.includes('enotfound') ||
+    lower.includes('etimedout') ||
+    lower.includes('typeerror') ||
+    lower.includes('referenceerror') ||
+    lower.includes('syntaxerror') ||
+    lower.includes('sql') ||
+    lower.includes('invalid `') ||
+    lower.includes('invocation:') ||
+    message.includes('\n    at ') ||
+    message.length > 260
+  );
+}
+
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function errorHandler(
   err: Error,
@@ -39,34 +60,33 @@ export function errorHandler(
     console.error(`[DATABASE UNAVAILABLE] ${req.method} ${req.path} →`, (err as any).message);
     const body: ApiError = {
       success: false,
-      message: 'Database service is temporarily unavailable. Please try again in a few moments.',
+      message: 'Our database is taking a quick coffee break. Please try again in a few moments!',
     };
     res.status(503).json(body);
     return;
   }
 
-  const statusCode = err instanceof AppError ? err.statusCode : 500;
+  const isAppError = err instanceof AppError;
+  const statusCode = isAppError ? err.statusCode : 500;
 
-  // Sanitize internal database details so connection strings or hostnames are never sent to clients
-  let message = err.message || 'Internal Server Error';
-  if (message.includes('ep-') || message.includes('.neon.tech') || message.includes('postgresql://')) {
-    message = 'An unexpected database error occurred. Please try again.';
+  // Log unexpected server errors strictly on the server console
+  if (!isAppError || statusCode >= 500) {
+    console.error(`[ERROR] ${req.method} ${req.path} →`, err);
+  }
+
+  // Never expose stack traces, SQL/Prisma internals, or raw crashes to end users
+  let message = err.message || 'Something went a little sideways on our end.';
+  if (!isAppError || statusCode >= 500 || looksTechnicalError(message)) {
+    message =
+      statusCode === 503
+        ? 'Our servers are catching their breath right now. Please try again in a moment!'
+        : 'Whoops! Something tripped behind the scenes. Please try again in a moment!';
   }
 
   const body: ApiError = {
     success: false,
     message,
   };
-
-  // Include stack trace in development only (without exposing database passwords)
-  if (env.isDevelopment && statusCode !== 503) {
-    body.stack = err.stack;
-  }
-
-  // Log server errors
-  if (statusCode >= 500) {
-    console.error(`[ERROR] ${req.method} ${req.path} →`, err);
-  }
 
   res.status(statusCode).json(body);
 }

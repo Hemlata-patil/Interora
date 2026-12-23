@@ -22,6 +22,7 @@ import {
   getCurrentUserBackend,
   fetchActiveStudentInternshipBackend,
 } from '@/services/api/backendService';
+import { getFriendlyErrorMessage } from '@/utils/friendlyError';
 
 export interface AICareerAssistantProps {
   input?: CareerAnalysisInput;
@@ -507,9 +508,7 @@ export const AICareerAssistant: React.FC<AICareerAssistantProps> = ({
         const errMsg: ChatMessage = {
           id: `err_${Date.now()}`,
           sender: 'assistant',
-          text:
-            error?.message ||
-            'I experienced a connection issue while contacting the AI Career service. Please check your connection and try again.',
+          text: getFriendlyErrorMessage(error, { context: 'ai' }),
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         };
 
@@ -544,11 +543,10 @@ export const AICareerAssistant: React.FC<AICareerAssistantProps> = ({
         role="dialog"
         aria-label="Interora AI Career Advisor"
         aria-modal="false"
-        className={`fixed bottom-20 right-4 sm:bottom-24 sm:right-6 z-50 w-[calc(100vw-2rem)] sm:w-[420px] max-w-[430px] h-[540px] max-h-[calc(100vh-6.5rem)] sm:max-h-[600px] flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200/90 overflow-hidden transition-all duration-300 ease-out origin-bottom-right ${
-          isOpen
+        className={`fixed bottom-20 right-4 sm:bottom-24 sm:right-6 z-50 w-[calc(100vw-2rem)] sm:w-[420px] max-w-[430px] h-[540px] max-h-[calc(100vh-6.5rem)] sm:max-h-[600px] flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200/90 overflow-hidden transition-all duration-300 ease-out origin-bottom-right ${isOpen
             ? 'opacity-100 scale-100 translate-y-0 pointer-events-auto'
             : 'opacity-0 scale-95 translate-y-3 pointer-events-none'
-        }`}
+          }`}
       >
         {/* ── VIEW 1: HISTORY DRAWER / SESSION MANAGER (ChatGPT Style) ── */}
         {viewMode === 'history' ? (
@@ -616,11 +614,10 @@ export const AICareerAssistant: React.FC<AICareerAssistantProps> = ({
                         setViewMode('chat');
                       }
                     }}
-                    className={`group relative p-3 rounded-xl border transition-all cursor-pointer ${
-                      isActive
+                    className={`group relative p-3 rounded-xl border transition-all cursor-pointer ${isActive
                         ? 'bg-indigo-50/90 border-indigo-200 shadow-xs ring-1 ring-indigo-200'
                         : 'bg-white border-slate-200/80 hover:border-indigo-200 hover:bg-slate-50/80 shadow-xs'
-                    }`}
+                      }`}
                   >
                     {isEditing ? (
                       /* Inline Rename Input inside History Card */
@@ -664,16 +661,14 @@ export const AICareerAssistant: React.FC<AICareerAssistantProps> = ({
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-start space-x-2.5 min-w-0 flex-1">
                           <MessageSquare
-                            className={`w-4 h-4 mt-0.5 shrink-0 ${
-                              isActive ? 'text-indigo-600' : 'text-slate-400 group-hover:text-indigo-500'
-                            }`}
+                            className={`w-4 h-4 mt-0.5 shrink-0 ${isActive ? 'text-indigo-600' : 'text-slate-400 group-hover:text-indigo-500'
+                              }`}
                           />
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center space-x-1.5">
                               <h4
-                                className={`text-xs font-semibold truncate leading-snug ${
-                                  isActive ? 'text-indigo-900' : 'text-slate-800'
-                                }`}
+                                className={`text-xs font-semibold truncate leading-snug ${isActive ? 'text-indigo-900' : 'text-slate-800'
+                                  }`}
                               >
                                 {session.title}
                               </h4>
@@ -872,9 +867,8 @@ export const AICareerAssistant: React.FC<AICareerAssistantProps> = ({
               {messages.map((msg) => (
                 <div
                   key={msg.id}
-                  className={`flex items-start space-x-2 ${
-                    msg.sender === 'user' ? 'justify-end' : 'justify-start'
-                  }`}
+                  className={`flex items-start space-x-2 ${msg.sender === 'user' ? 'justify-end' : 'justify-start'
+                    }`}
                 >
                   {msg.sender === 'assistant' && (
                     <div className="w-6 h-6 rounded-full overflow-hidden shrink-0 border border-indigo-200 shadow-xs">
@@ -883,17 +877,15 @@ export const AICareerAssistant: React.FC<AICareerAssistantProps> = ({
                   )}
 
                   <div
-                    className={`max-w-[82%] p-3 rounded-2xl leading-relaxed text-xs ${
-                      msg.sender === 'user'
+                    className={`max-w-[82%] p-3 rounded-2xl leading-relaxed text-xs ${msg.sender === 'user'
                         ? 'bg-indigo-600 text-white rounded-br-xs shadow-xs'
                         : 'bg-white border border-slate-200/90 text-slate-800 rounded-bl-xs shadow-xs whitespace-pre-line'
-                    }`}
+                      }`}
                   >
                     <p>{msg.text}</p>
                     <span
-                      className={`text-[9px] block mt-1.5 ${
-                        msg.sender === 'user' ? 'text-indigo-200 text-right' : 'text-slate-400 text-left'
-                      }`}
+                      className={`text-[9px] block mt-1.5 ${msg.sender === 'user' ? 'text-indigo-200 text-right' : 'text-slate-400 text-left'
+                        }`}
                     >
                       {msg.timestamp}
                     </span>
@@ -964,9 +956,8 @@ export const AICareerAssistant: React.FC<AICareerAssistantProps> = ({
 
       {/* ── Circular Floating Launcher Button with Levitation & Glow Animations ── */}
       <div
-        className={`fixed bottom-5 right-5 sm:bottom-6 sm:right-6 z-50 flex items-center justify-center group ${
-          !isOpen ? 'animate-floating' : ''
-        }`}
+        className={`fixed bottom-5 right-5 sm:bottom-6 sm:right-6 z-50 flex items-center justify-center group ${!isOpen ? 'animate-floating' : ''
+          }`}
       >
         {/* Subtle tooltip pill that appears on hover when closed */}
         {!isOpen && (
@@ -983,11 +974,10 @@ export const AICareerAssistant: React.FC<AICareerAssistantProps> = ({
           aria-label={isOpen ? 'Close AI Assistant' : 'Open AI Assistant'}
           aria-expanded={isOpen}
           title={isOpen ? 'Close AI Assistant' : 'Open AI Assistant'}
-          className={`relative w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center shadow-2xl transition-all duration-300 focus:outline-hidden focus:ring-4 focus:ring-indigo-300 cursor-pointer ${
-            isOpen
+          className={`relative w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center shadow-2xl transition-all duration-300 focus:outline-hidden focus:ring-4 focus:ring-indigo-300 cursor-pointer ${isOpen
               ? 'bg-slate-800 text-white rotate-90 scale-95 shadow-slate-900/40'
               : 'hover:scale-110 active:scale-95 animate-glow ring-4 ring-indigo-500/40'
-          }`}
+            }`}
         >
           {isOpen ? (
             <X className="w-6 h-6 transition-transform text-white" />

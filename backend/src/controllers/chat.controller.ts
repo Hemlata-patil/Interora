@@ -95,6 +95,34 @@ export async function listConversationsController(
 }
 
 /**
+ * GET /api/chat/mentors — Get assigned faculty & industry mentor contacts for student chat.
+ */
+export async function getChatMentorsController(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    if (!req.user) {
+      throw new AppError(401, 'Authentication required.');
+    }
+
+    const mentors = await chatService.getStudentMentorContacts({
+      id: req.user.id,
+      role: req.user.role,
+    });
+
+    const body: ApiSuccess<typeof mentors> = {
+      success: true,
+      data: mentors,
+    };
+    res.status(200).json(body);
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
  * GET /api/chat/conversations/:id — Get conversation by ID with messages.
  */
 export async function getConversationByIdController(

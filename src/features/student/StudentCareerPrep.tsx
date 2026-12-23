@@ -84,8 +84,8 @@ const roadmapSteps = [
 
 export const StudentCareerPrep: React.FC = () => {
   const navigate = useNavigate();
-  const [readinessScore, setReadinessScore] = useState<number>(78);
-  const [skillsProgress, setSkillsProgress] = useState<number>(85);
+  const [readinessScore, setReadinessScore] = useState<number>(0);
+  const [skillsProgress, setSkillsProgress] = useState<number>(0);
   const [resumeAnalysis, setResumeAnalysis] = useState<ResumeAnalysisResult | null>(null);
   const [resumeLoading, setResumeLoading] = useState<boolean>(true);
 

@@ -19,7 +19,7 @@ export const RegisterPage: React.FC = () => {
     email: '',
     phone: '',
     department: '',
-    course: 'B.Tech Computer Science',
+    course: '',
     yearSemester: '3rd Year / 6th Sem',
     password: '',
     confirmPassword: '',
