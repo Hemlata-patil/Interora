@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { APP_INFO } from '@/constants';
 import { Button, Input, Select, Card } from '@/components';
-import { ShieldAlert } from 'lucide-react';
+import { ShieldAlert, ArrowLeft } from 'lucide-react';
 import {
   registerStudentBackend,
   fetchPublicInstitutesBackend,
@@ -140,6 +140,18 @@ export const RegisterPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col justify-center items-center p-4">
       <div className="w-full max-w-xl space-y-6">
+        <div className="flex items-center">
+          <button
+            type="button"
+            onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/'))}
+            aria-label="Go back"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-indigo-600 px-2.5 py-1.5 rounded-lg hover:bg-white border border-transparent hover:border-slate-200 transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Back</span>
+          </button>
+        </div>
+
         {/* Brand header */}
         <div className="text-center space-y-2">
           <Link to="/" className="inline-flex items-center space-x-3">

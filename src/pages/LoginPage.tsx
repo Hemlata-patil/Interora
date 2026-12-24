@@ -5,7 +5,7 @@ import { LogoBrand } from '@/components/navigation/LogoBrand';
 import type { UserRole } from '@/types';
 import { Button, Input, Card } from '@/components';
 import { loginUserBackend } from '@/services/api/backendService';
-import { ShieldAlert } from 'lucide-react';
+import { ShieldAlert, ArrowLeft } from 'lucide-react';
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
@@ -34,6 +34,18 @@ export const LoginPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col justify-center items-center p-4">
       <div className="w-full max-w-md space-y-6">
+        <div className="flex items-center">
+          <button
+            type="button"
+            onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/'))}
+            aria-label="Go back"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-indigo-600 px-2.5 py-1.5 rounded-lg hover:bg-white border border-transparent hover:border-slate-200 transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Back</span>
+          </button>
+        </div>
+
         {/* Brand header */}
         <div className="flex flex-col items-center justify-center text-center space-y-2">
           <LogoBrand enableNormalNavigation={true} />
