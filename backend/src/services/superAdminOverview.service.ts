@@ -74,6 +74,9 @@ function createZeroRoleCounts(): Record<AppRole, number> {
     admin: 0,
     hod: 0,
     tpo: 0,
+    tpo_coordinator: 0,
+    tpo_staff: 0,
+    tpo_viewer: 0,
     dean: 0,
     super_admin: 0,
   };

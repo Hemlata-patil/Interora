@@ -16,6 +16,7 @@ import {
   Building2,
   FileText,
   RefreshCw,
+  TrendingUp,
   UserCheck,
   Users,
 } from 'lucide-react';
@@ -76,7 +77,7 @@ export const TpoDashboard: React.FC = () => {
         </Alert>
       ) : data ? (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
             <StatCard
               title="Total Students"
               value={data.metrics.totalStudents}
@@ -104,8 +105,14 @@ export const TpoDashboard: React.FC = () => {
             <StatCard
               title="Students Placed"
               value={data.metrics.studentsPlaced}
-              description="Active/accepted offers"
+              description="Selected/accepted"
               icon={Award}
+            />
+            <StatCard
+              title="Placement Rate"
+              value={`${data.metrics.placementPercentage}%`}
+              description="Placed / total"
+              icon={TrendingUp}
             />
           </div>
 

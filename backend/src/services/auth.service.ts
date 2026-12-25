@@ -368,7 +368,14 @@ export async function login(
   }
 
   // 5b. Enforce institute validity for assigned accounts, TPO, and Dean roles
-  if ((profile.role === AppRole.tpo || profile.role === AppRole.dean) && !profile.instituteId) {
+  const instituteRequiredRoles = new Set<AppRole>([
+    AppRole.tpo,
+    AppRole.tpo_coordinator,
+    AppRole.tpo_staff,
+    AppRole.tpo_viewer,
+    AppRole.dean,
+  ]);
+  if (instituteRequiredRoles.has(profile.role) && !profile.instituteId) {
     throw new AppError(
       403,
       'Your account is not assigned to an institute. Contact the Super Admin.'

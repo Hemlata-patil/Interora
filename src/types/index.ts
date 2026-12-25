@@ -6,6 +6,9 @@ export type UserRole =
   | 'admin'
   | 'hod'
   | 'tpo'
+  | 'tpo_coordinator'
+  | 'tpo_staff'
+  | 'tpo_viewer'
   | 'dean'
   | 'super_admin';
 

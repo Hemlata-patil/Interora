@@ -75,8 +75,15 @@ export async function resolveRegularSessionFromToken(token: string): Promise<Aut
     throw new AppError(401, 'Your account has been deactivated. Please contact support.');
   }
 
-  // TPO and Dean must always have an assigned institute
-  if ((profile.role === 'tpo' || profile.role === 'dean') && !profile.instituteId) {
+  // TPO (including team roles) and Dean must always have an assigned institute
+  if (
+    (profile.role === 'tpo' ||
+      profile.role === 'tpo_coordinator' ||
+      profile.role === 'tpo_staff' ||
+      profile.role === 'tpo_viewer' ||
+      profile.role === 'dean') &&
+    !profile.instituteId
+  ) {
     throw new AppError(
       403,
       'Your account is not assigned to an institute. Contact the Super Admin.'

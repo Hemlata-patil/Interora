@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Navigate } from 'react-router-dom';
 import { Edit2, Plus, Power } from 'lucide-react';
 import {
   Alert,
@@ -18,8 +19,12 @@ import {
   updateDeanTpoStatus,
   type DeanTpoRecord,
 } from '@/services/api/deanService';
+import { getCachedCurrentUser, getCurrentUserBackend } from '@/services/api/backendService';
 
 export const AdminTposPage: React.FC = () => {
+  const cachedUser = getCachedCurrentUser();
+  const [roleChecked, setRoleChecked] = useState<boolean>(() => Boolean(cachedUser));
+  const [isDean, setIsDean] = useState<boolean>(() => cachedUser?.role === 'dean');
   const [tpos, setTpos] = useState<DeanTpoRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -54,8 +59,48 @@ export const AdminTposPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    let active = true;
+    const verifyAndLoad = async () => {
+      if (cachedUser) {
+        if (cachedUser.role !== 'dean') {
+          if (active) {
+            setIsDean(false);
+            setRoleChecked(true);
+          }
+          return;
+        }
+        if (active) {
+          setIsDean(true);
+          setRoleChecked(true);
+        }
+        await load();
+        return;
+      }
+
+      const user = await getCurrentUserBackend().catch(() => null);
+      if (!active) return;
+      if (!user || user.role !== 'dean') {
+        setIsDean(false);
+        setRoleChecked(true);
+        return;
+      }
+      setIsDean(true);
+      setRoleChecked(true);
+      await load();
+    };
+    void verifyAndLoad();
+    return () => {
+      active = false;
+    };
+  }, [cachedUser, load]);
+
+  if (roleChecked && !isDean) {
+    return <Navigate to="/admin" replace />;
+  }
+
+  if (!roleChecked) {
+    return <LoadingState message="Verifying access..." />;
+  }
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -28,7 +28,18 @@ export const LoginPage: React.FC = () => {
     }
 
     const activeRole = res.role || 'student';
-    navigate(activeRole === 'dean' ? '/admin' : `/${activeRole}`);
+    if (activeRole === 'dean') {
+      navigate('/admin');
+    } else if (
+      activeRole === 'tpo' ||
+      activeRole === 'tpo_coordinator' ||
+      activeRole === 'tpo_staff' ||
+      activeRole === 'tpo_viewer'
+    ) {
+      navigate('/tpo');
+    } else {
+      navigate(`/${activeRole}`);
+    }
   };
 
   return (

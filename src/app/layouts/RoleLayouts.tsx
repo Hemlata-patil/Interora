@@ -25,7 +25,9 @@ export const AdminLayout: React.FC<{ children?: React.ReactNode }> = ({ children
 );
 
 export const TpoLayout: React.FC<{ children?: React.ReactNode }> = ({ children }) => (
-  <AppLayout role="tpo">{children || <Outlet />}</AppLayout>
+  <AppLayout role="tpo" allowedRoles={['tpo', 'tpo_coordinator', 'tpo_staff', 'tpo_viewer']}>
+    {children || <Outlet />}
+  </AppLayout>
 );
 
 export const MentorLayout: React.FC<{ children?: React.ReactNode }> = ({ children }) => (

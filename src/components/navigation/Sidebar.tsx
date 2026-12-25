@@ -473,6 +473,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
         ];
 
       case 'tpo':
+      case 'tpo_coordinator':
+      case 'tpo_staff':
+      case 'tpo_viewer':
         return [
           {
             label: 'Overview',
@@ -498,6 +501,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
             icon: FileText,
             group: 'Placement Operations',
           },
+          ...(role === 'tpo'
+            ? [
+                {
+                  label: 'Team Management',
+                  path: '/tpo/team',
+                  icon: ShieldCheck,
+                  group: 'Administration',
+                },
+              ]
+            : []),
           {
             label: 'Notifications',
             path: '/tpo/notifications',

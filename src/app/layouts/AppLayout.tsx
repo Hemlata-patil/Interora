@@ -56,7 +56,15 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ role, allowedRoles, childr
         // Authoritative role guard: Ensure user has access to this role layout
         if (!allowedRolesKey.split(',').includes(user.role)) {
           // If role doesn't match layout, redirect to their authoritative dashboard
-          navigate(user.role === 'dean' ? '/admin' : `/${user.role}`, { replace: true });
+          const target =
+            user.role === 'dean'
+              ? '/admin'
+              : user.role === 'tpo_coordinator' ||
+                  user.role === 'tpo_staff' ||
+                  user.role === 'tpo_viewer'
+                ? '/tpo'
+                : `/${user.role}`;
+          navigate(target, { replace: true });
           return;
         }
 

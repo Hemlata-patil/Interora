@@ -90,6 +90,7 @@ import { TpoDrivesPage } from '@/features/tpo/TpoDrivesPage';
 import { TpoApplicationsPage } from '@/features/tpo/TpoApplicationsPage';
 import { TpoNotificationsPage } from '@/features/tpo/TpoNotificationsPage';
 import { TpoProfilePage } from '@/features/tpo/TpoProfilePage';
+import { TpoTeamPage } from '@/features/tpo/TpoTeamPage';
 
 const router = createBrowserRouter([
   // Public Routes
@@ -233,6 +234,7 @@ const router = createBrowserRouter([
       { path: 'students', element: <TpoStudentsPage /> },
       { path: 'drives', element: <TpoDrivesPage /> },
       { path: 'applications', element: <TpoApplicationsPage /> },
+      { path: 'team', element: <TpoTeamPage /> },
       { path: 'notifications', element: <TpoNotificationsPage /> },
       { path: 'profile', element: <TpoProfilePage /> },
     ],
