@@ -244,6 +244,7 @@ export async function getAssignmentAttendanceController(
       {
         id: req.user.id,
         role: req.user.role,
+        instituteId: req.user.instituteId ?? null,
       },
       {
         startDate,
@@ -280,6 +281,7 @@ export async function getAttendanceByIdController(
     const record = await attendanceService.getAttendanceById(id, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof record> = {
@@ -320,6 +322,7 @@ export async function createAttendanceController(
     const record = await attendanceService.createAttendance(parsed.data, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof record> = {
@@ -362,6 +365,7 @@ export async function updateAttendanceController(
     const updated = await attendanceService.updateAttendance(id, parsed.data, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof updated> = {
@@ -393,6 +397,7 @@ export async function getAttendanceSummaryController(
     const summary = await attendanceService.getAttendanceSummary(assignmentId, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof summary> = {
@@ -432,6 +437,7 @@ export async function listAttendanceRecordsController(
       {
         id: req.user.id,
         role: req.user.role,
+        instituteId: req.user.instituteId ?? null,
       },
       {
         assignmentId,

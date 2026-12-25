@@ -209,6 +209,7 @@ export async function listLearningResourcesController(
     const resources = await learningService.listLearningResources(filters, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof resources> = {
@@ -235,6 +236,7 @@ export async function getLearningResourceByIdController(
     const resource = await learningService.getLearningResourceById(id, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof resource> = {
@@ -271,6 +273,7 @@ export async function createLearningResourceController(
     const resource = await learningService.createLearningResource(parsed.data, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof resource> = {
@@ -309,6 +312,7 @@ export async function updateLearningResourceController(
     const resource = await learningService.updateLearningResource(id, parsed.data, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof resource> = {
@@ -336,6 +340,7 @@ export async function deleteLearningResourceController(
     const deleted = await learningService.deleteLearningResource(id, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof deleted> = {
@@ -382,6 +387,7 @@ export async function listStudentLearningProgressController(
     const records = await learningService.listStudentLearningProgress(filters, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof records> = {
@@ -424,6 +430,7 @@ export async function getMyLearningProgressController(
     const records = await learningService.listStudentLearningProgress(filters, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof records> = {
@@ -450,6 +457,7 @@ export async function getStudentLearningProgressByIdController(
     const record = await learningService.getStudentLearningProgressById(id, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof record> = {
@@ -486,6 +494,7 @@ export async function createStudentLearningProgressController(
     const record = await learningService.createStudentLearningProgress(parsed.data, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof record> = {
@@ -527,6 +536,7 @@ export async function upsertResourceProgressController(
       {
         id: req.user.id,
         role: req.user.role,
+        instituteId: req.user.instituteId ?? null,
       }
     );
 
@@ -569,6 +579,7 @@ export async function updateStudentLearningProgressController(
       {
         id: req.user.id,
         role: req.user.role,
+        instituteId: req.user.instituteId ?? null,
       }
     );
 
@@ -597,6 +608,7 @@ export async function deleteStudentLearningProgressController(
     const deleted = await learningService.deleteStudentLearningProgress(id, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof deleted> = {

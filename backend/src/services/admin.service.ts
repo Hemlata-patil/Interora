@@ -232,7 +232,11 @@ export async function createCompany(input: CreateCompanyInput) {
     throw new AppError(409, 'A company with this official email already exists.');
   }
 
-  const passwordHash = await bcrypt.hash(input.tempPassword || 'company@123', BCRYPT_ROUNDS);
+  const rawPassword = typeof input.tempPassword === 'string' ? input.tempPassword : '';
+  if (!rawPassword || rawPassword.trim().length < 12) {
+    throw new AppError(400, 'An initial password of at least 12 characters is required.');
+  }
+  const passwordHash = await bcrypt.hash(rawPassword, BCRYPT_ROUNDS);
   const isApproved = input.status === 'Approved';
 
   const company = await prisma.$transaction(async (tx) => {

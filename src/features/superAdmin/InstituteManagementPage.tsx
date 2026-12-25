@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   PageHeader,
@@ -29,20 +29,18 @@ import {
 import { ApiClientError } from '@/services/api/apiClient';
 import {
   createInstituteLive,
-  fetchInstitutesPreview,
   getInstituteByIdLive,
-  isSuperAdminPreviewEnabled,
   listInstitutesLive,
+  replaceInstituteDeanLive,
+  updateInstituteDeanStatusLive,
   updateInstituteLive,
   updateInstituteStatusLive,
   type InstituteMutationPayload,
   type LiveInstitute,
   type LivePaginationMeta,
 } from '@/services/api/superAdminService';
-import type { PreviewInstitute } from '@/features/superAdmin/previewData';
-import { PreviewModeBanner } from './components/PreviewModeBanner';
 
-type LiveLoadStatus = 'idle' | 'loading' | 'ready' | 'error' | 'auth_expired';
+type LiveLoadStatus = 'loading' | 'ready' | 'error' | 'auth_expired';
 
 interface InstituteFormState {
   code: string;
@@ -52,6 +50,10 @@ interface InstituteFormState {
   state: string;
   contactEmail: string;
   contactPhone: string;
+  deanFullName: string;
+  deanEmail: string;
+  deanPassword: string;
+  deanPhone: string;
 }
 
 const EMPTY_FORM: InstituteFormState = {
@@ -62,6 +64,10 @@ const EMPTY_FORM: InstituteFormState = {
   state: '',
   contactEmail: '',
   contactPhone: '',
+  deanFullName: '',
+  deanEmail: '',
+  deanPassword: '',
+  deanPhone: '',
 };
 
 const PAGE_LIMIT = 10;
@@ -75,13 +81,9 @@ function formatDateTime(value: string | null): string {
 
 export const InstituteManagementPage: React.FC = () => {
   const navigate = useNavigate();
-  const previewMode = import.meta.env.DEV === true && isSuperAdminPreviewEnabled();
 
-  // Strictly isolated preview state (used ONLY when dev preview mode is enabled)
-  const [previewInstitutes, setPreviewInstitutes] = useState<PreviewInstitute[]>([]);
-
-  // Live state (Stage 3A) — zero fallback to preview data
-  const [liveStatus, setLiveStatus] = useState<LiveLoadStatus>(previewMode ? 'idle' : 'loading');
+  // Live state (Stage 3A / Stage 5)
+  const [liveStatus, setLiveStatus] = useState<LiveLoadStatus>('loading');
   const [liveInstitutes, setLiveInstitutes] = useState<LiveInstitute[]>([]);
   const [liveMeta, setLiveMeta] = useState<LivePaginationMeta>({
     total: 0,
@@ -108,8 +110,6 @@ export const InstituteManagementPage: React.FC = () => {
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [selectedLiveInstitute, setSelectedLiveInstitute] = useState<LiveInstitute | null>(null);
-  const [selectedPreviewInstitute, setSelectedPreviewInstitute] =
-    useState<PreviewInstitute | null>(null);
 
   // Create / Edit modal state
   const [formOpen, setFormOpen] = useState(false);
@@ -118,6 +118,76 @@ export const InstituteManagementPage: React.FC = () => {
   const [formSubmitting, setFormSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
+
+  // Replace / Toggle Dean modal state
+  const [replaceDeanOpen, setReplaceDeanOpen] = useState(false);
+  const [deanSubmitting, setDeanSubmitting] = useState(false);
+  const [deanActionError, setDeanActionError] = useState<string | null>(null);
+  const [replaceDeanForm, setReplaceDeanForm] = useState({
+    fullName: '',
+    email: '',
+    password: '',
+    phone: '',
+  });
+
+  const handleToggleDeanStatus = async (inst: LiveInstitute) => {
+    if (!inst.dean) return;
+    const nextStatus = inst.dean.accountStatus === 'active' ? 'inactive' : 'active';
+    const confirmed = window.confirm(
+      nextStatus === 'inactive'
+        ? `Deactivate Dean ${inst.dean.fullName}? Their active sessions will be revoked immediately. Existing TPO accounts will be preserved.`
+        : `Reactivate Dean ${inst.dean.fullName}?`
+    );
+    if (!confirmed) return;
+
+    setDeanSubmitting(true);
+    setDeanActionError(null);
+    try {
+      const updated = await updateInstituteDeanStatusLive(inst.id, nextStatus);
+      setSelectedLiveInstitute(updated);
+      setFeedback({
+        type: 'success',
+        message: `Dean account is now ${nextStatus}.`,
+      });
+      handleRefresh();
+    } catch (err) {
+      setDeanActionError(err instanceof Error ? err.message : 'Unable to update Dean status.');
+    } finally {
+      setDeanSubmitting(false);
+    }
+  };
+
+  const handleReplaceDeanSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedLiveInstitute) return;
+    const confirmed = window.confirm(
+      `Replace the current Dean for ${selectedLiveInstitute.name}? Previous active Dean sessions will be revoked immediately. Existing TPO accounts will be preserved.`
+    );
+    if (!confirmed) return;
+
+    setDeanSubmitting(true);
+    setDeanActionError(null);
+    try {
+      const updated = await replaceInstituteDeanLive(selectedLiveInstitute.id, {
+        fullName: replaceDeanForm.fullName.trim(),
+        email: replaceDeanForm.email.trim().toLowerCase(),
+        password: replaceDeanForm.password,
+        phone: replaceDeanForm.phone.trim() || null,
+      });
+      setSelectedLiveInstitute(updated);
+      setReplaceDeanOpen(false);
+      setReplaceDeanForm({ fullName: '', email: '', password: '', phone: '' });
+      setFeedback({
+        type: 'success',
+        message: `Replaced Dean for ${updated.name}. Previous Dean sessions revoked.`,
+      });
+      handleRefresh();
+    } catch (err) {
+      setDeanActionError(err instanceof Error ? err.message : 'Unable to replace Dean.');
+    } finally {
+      setDeanSubmitting(false);
+    }
+  };
 
   // Status confirmation modal state
   const [statusConfirmTarget, setStatusConfirmTarget] = useState<{
@@ -139,21 +209,8 @@ export const InstituteManagementPage: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, [searchInput]);
 
-  // Preview loader (strictly dev preview mode only)
-  useEffect(() => {
-    if (!previewMode) return;
-    let active = true;
-    void fetchInstitutesPreview().then((res) => {
-      if (active) setPreviewInstitutes(res.data);
-    });
-    return () => {
-      active = false;
-    };
-  }, [previewMode]);
-
   // Live API loader (Stage 3A)
   useEffect(() => {
-    if (previewMode) return;
     let active = true;
 
     const loadLive = async () => {
@@ -191,7 +248,7 @@ export const InstituteManagementPage: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [previewMode, appliedSearch, statusFilter, page, reloadNonce]);
+  }, [appliedSearch, statusFilter, page, reloadNonce]);
 
   const handleRefresh = useCallback(() => {
     setReloadNonce((n) => n + 1);
@@ -209,26 +266,6 @@ export const InstituteManagementPage: React.FC = () => {
     setPage(1);
   };
 
-  // Preview filtered + paginated items
-  const previewFiltered = useMemo(() => {
-    const q = appliedSearch.toLowerCase();
-    return previewInstitutes.filter((inst) => {
-      const matchesStatus = statusFilter === 'all' || inst.status === statusFilter;
-      const matchesQuery =
-        !q ||
-        inst.name.toLowerCase().includes(q) ||
-        inst.code.toLowerCase().includes(q);
-      return matchesStatus && matchesQuery;
-    });
-  }, [previewInstitutes, appliedSearch, statusFilter]);
-
-  const previewTotalPages = Math.max(1, Math.ceil(previewFiltered.length / PAGE_LIMIT));
-  const previewPaged = useMemo(() => {
-    const safePage = Math.min(page, previewTotalPages);
-    const start = (safePage - 1) * PAGE_LIMIT;
-    return previewFiltered.slice(start, start + PAGE_LIMIT);
-  }, [previewFiltered, page, previewTotalPages]);
-
   const openCreateModal = () => {
     setEditingId(null);
     setFormState(EMPTY_FORM);
@@ -237,7 +274,7 @@ export const InstituteManagementPage: React.FC = () => {
     setFormOpen(true);
   };
 
-  const openEditModal = (inst: LiveInstitute | PreviewInstitute) => {
+  const openEditModal = (inst: LiveInstitute) => {
     setEditingId(inst.id);
     setFormState({
       code: inst.code,
@@ -247,6 +284,10 @@ export const InstituteManagementPage: React.FC = () => {
       state: inst.state || '',
       contactEmail: inst.contactEmail || '',
       contactPhone: inst.contactPhone || '',
+      deanFullName: '',
+      deanEmail: '',
+      deanPassword: '',
+      deanPhone: '',
     });
     setFormError(null);
     setFieldErrors({});
@@ -254,7 +295,6 @@ export const InstituteManagementPage: React.FC = () => {
   };
 
   const handleOpenViewLive = async (inst: LiveInstitute) => {
-    setSelectedPreviewInstitute(null);
     setSelectedLiveInstitute(inst);
     setDetailError(null);
     setDetailLoading(true);
@@ -274,14 +314,6 @@ export const InstituteManagementPage: React.FC = () => {
     } finally {
       setDetailLoading(false);
     }
-  };
-
-  const handleOpenViewPreview = (inst: PreviewInstitute) => {
-    setSelectedLiveInstitute(null);
-    setSelectedPreviewInstitute(inst);
-    setDetailError(null);
-    setDetailLoading(false);
-    setDetailOpen(true);
   };
 
   const handleFormSubmit = async (e: React.FormEvent) => {
@@ -311,76 +343,6 @@ export const InstituteManagementPage: React.FC = () => {
       return;
     }
 
-    if (previewMode) {
-      const duplicateCode = previewInstitutes.some(
-        (item) => item.code.toUpperCase() === normalizedCode && item.id !== editingId
-      );
-      if (duplicateCode) {
-        setFieldErrors({ code: [`An institute with code '${normalizedCode}' already exists.`] });
-        setFormError(`An institute with code '${normalizedCode}' already exists.`);
-        return;
-      }
-
-      if (normalizedDomain) {
-        const duplicateDomain = previewInstitutes.some(
-          (item) => (item.domain || '').toLowerCase() === normalizedDomain && item.id !== editingId
-        );
-        if (duplicateDomain) {
-          setFieldErrors({
-            domain: [`An institute with domain '${normalizedDomain}' already exists.`],
-          });
-          setFormError(`An institute with domain '${normalizedDomain}' already exists.`);
-          return;
-        }
-      }
-
-      if (editingId) {
-        setPreviewInstitutes((prev) =>
-          prev.map((item) =>
-            item.id === editingId
-              ? {
-                  ...item,
-                  code: normalizedCode,
-                  name: trimmedName,
-                  domain: normalizedDomain,
-                  city: formState.city.trim(),
-                  state: formState.state.trim(),
-                  contactEmail: formState.contactEmail.trim().toLowerCase(),
-                  contactPhone: formState.contactPhone.trim(),
-                }
-              : item
-          )
-        );
-        setFeedback({
-          type: 'success',
-          message: `Preview updated for institute "${trimmedName}" (local state only).`,
-        });
-      } else {
-        const newItem: PreviewInstitute = {
-          id: `inst-preview-${Date.now()}`,
-          code: normalizedCode,
-          name: trimmedName,
-          domain: normalizedDomain,
-          city: formState.city.trim(),
-          state: formState.state.trim(),
-          contactEmail: formState.contactEmail.trim().toLowerCase(),
-          contactPhone: formState.contactPhone.trim(),
-          status: 'active',
-          tpoCount: 0,
-          studentCount: 0,
-          facultyCount: 0,
-          createdAt: new Date().toISOString().slice(0, 10),
-        };
-        setPreviewInstitutes((prev) => [newItem, ...prev]);
-        setFeedback({
-          type: 'success',
-          message: `Preview created institute "${newItem.name}" (local state only).`,
-        });
-      }
-      setFormOpen(false);
-      return;
-    }
-
     const payload: InstituteMutationPayload = {
       code: normalizedCode,
       name: trimmedName,
@@ -391,6 +353,16 @@ export const InstituteManagementPage: React.FC = () => {
         ? formState.contactEmail.trim().toLowerCase()
         : null,
       contactPhone: formState.contactPhone.trim() ? formState.contactPhone.trim() : null,
+      ...(!editingId
+        ? {
+            dean: {
+              fullName: formState.deanFullName.trim(),
+              email: formState.deanEmail.trim().toLowerCase(),
+              password: formState.deanPassword,
+              phone: formState.deanPhone.trim() ? formState.deanPhone.trim() : null,
+            },
+          }
+        : {}),
     };
 
     setFormSubmitting(true);
@@ -460,22 +432,6 @@ export const InstituteManagementPage: React.FC = () => {
 
   const handleConfirmStatusChange = async () => {
     if (!statusConfirmTarget || statusSubmitting) return;
-
-    if (previewMode) {
-      setPreviewInstitutes((prev) =>
-        prev.map((item) =>
-          item.id === statusConfirmTarget.id
-            ? { ...item, status: statusConfirmTarget.nextStatus }
-            : item
-        )
-      );
-      setFeedback({
-        type: 'success',
-        message: `Preview status changed to "${statusConfirmTarget.nextStatus}" for ${statusConfirmTarget.code} (local state only).`,
-      });
-      setStatusConfirmTarget(null);
-      return;
-    }
 
     setStatusSubmitting(true);
     setStatusModalError(null);
@@ -569,110 +525,38 @@ export const InstituteManagementPage: React.FC = () => {
     },
   ];
 
-  const previewColumns: Column<PreviewInstitute>[] = [
-    {
-      header: 'Institute',
-      cell: (row) => (
-        <div>
-          <p className="font-semibold text-slate-900">{row.name}</p>
-          <p className="text-xs text-slate-500">
-            Code: <span className="font-mono font-semibold">{row.code}</span>
-            {row.domain ? ` • ${row.domain}` : ''}
-          </p>
-        </div>
-      ),
-    },
-    {
-      header: 'Location',
-      cell: (row) => (
-        <span className="text-xs text-slate-600">
-          {[row.city, row.state].filter(Boolean).join(', ') || '—'}
-        </span>
-      ),
-    },
-    {
-      header: 'TPOs / Students',
-      cell: (row) => (
-        <span className="text-xs text-slate-700">
-          {row.tpoCount} TPO • {row.studentCount} Students
-        </span>
-      ),
-    },
-    {
-      header: 'Status',
-      cell: (row) => (
-        <Badge variant={row.status === 'active' ? 'emerald' : 'neutral'} className="capitalize">
-          {row.status}
-        </Badge>
-      ),
-    },
-    {
-      header: 'Actions',
-      className: 'text-right',
-      cell: (row) => (
-        <div className="flex items-center justify-end gap-2">
-          <Button variant="ghost" size="sm" onClick={() => handleOpenViewPreview(row)}>
-            <Eye className="w-3.5 h-3.5 mr-1" /> View
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => openEditModal(row)}>
-            <Edit2 className="w-3.5 h-3.5 mr-1" /> Edit
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => requestStatusToggle(row)}>
-            <Power className="w-3.5 h-3.5 mr-1" />
-            {row.status === 'active' ? 'Deactivate' : 'Activate'}
-          </Button>
-        </div>
-      ),
-    },
-  ];
-
   const hasActiveFilter = Boolean(appliedSearch) || statusFilter !== 'all';
-  const currentTotalPages = previewMode ? previewTotalPages : liveMeta.totalPages;
-  const currentTotalCount = previewMode ? previewFiltered.length : liveMeta.total;
 
   return (
     <div className="space-y-6 max-w-6xl mx-auto pb-8">
       <PageHeader
         title="Institute Management"
-        description={
-          previewMode
-            ? 'Manage member institutes across the Interora education group (development preview).'
-            : 'Create, inspect, update, and manage lifecycle status for member institutes.'
-        }
+        description="Create, inspect, update, and manage lifecycle status for member institutes."
         action={
           <div className="flex items-center gap-2">
-            {!previewMode && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleRefresh}
-                disabled={liveStatus === 'loading'}
-              >
-                <RefreshCw
-                  className={`w-3.5 h-3.5 mr-1.5 ${liveStatus === 'loading' ? 'animate-spin' : ''}`}
-                />
-                Refresh
-              </Button>
-            )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleRefresh}
+              disabled={liveStatus === 'loading'}
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 mr-1.5 ${liveStatus === 'loading' ? 'animate-spin' : ''}`}
+              />
+              Refresh
+            </Button>
             <Button
               variant="primary"
               size="sm"
               onClick={openCreateModal}
-              disabled={!previewMode && liveStatus === 'auth_expired'}
+              disabled={liveStatus === 'auth_expired'}
             >
               <Plus className="w-4 h-4 mr-1.5" />
-              {previewMode ? 'Add Institute (Preview)' : 'Add Institute'}
+              Add Institute
             </Button>
           </div>
         }
       />
-
-      {previewMode && (
-        <PreviewModeBanner
-          futureEndpoint="GET / POST / PATCH /api/super-admin/institutes"
-          note="Development preview mode is active; changes remain in local browser memory only."
-        />
-      )}
 
       {feedback && (
         <Alert
@@ -692,7 +576,7 @@ export const InstituteManagementPage: React.FC = () => {
         </Alert>
       )}
 
-      {!previewMode && liveStatus === 'auth_expired' ? (
+      {liveStatus === 'auth_expired' ? (
         <Alert type="warning" title="Super Admin Session Expired or Unauthorized">
           <div className="space-y-3">
             <p>
@@ -736,9 +620,9 @@ export const InstituteManagementPage: React.FC = () => {
             />
           </div>
 
-          {!previewMode && liveStatus === 'loading' ? (
+          {liveStatus === 'loading' ? (
             <LoadingState message="Loading institutes..." />
-          ) : !previewMode && liveStatus === 'error' ? (
+          ) : liveStatus === 'error' ? (
             <Alert type="error" title="Unable to Load Institutes">
               <div className="space-y-3">
                 <p>{liveError || 'An error occurred while loading institutes.'}</p>
@@ -747,31 +631,6 @@ export const InstituteManagementPage: React.FC = () => {
                 </Button>
               </div>
             </Alert>
-          ) : previewMode ? (
-            previewPaged.length === 0 ? (
-              <EmptyState
-                icon={<Building2 className="w-6 h-6" />}
-                title={hasActiveFilter ? 'No Matching Institutes' : 'No Preview Institutes'}
-                description={
-                  hasActiveFilter
-                    ? 'No preview institutes matched your search or status filter.'
-                    : 'Create an institute in preview mode to inspect the workflow.'
-                }
-                action={
-                  hasActiveFilter ? (
-                    <Button variant="outline" size="sm" onClick={handleClearFilters}>
-                      Clear Filters
-                    </Button>
-                  ) : (
-                    <Button variant="primary" size="sm" onClick={openCreateModal}>
-                      <Plus className="w-4 h-4 mr-1.5" /> Add Institute
-                    </Button>
-                  )
-                }
-              />
-            ) : (
-              <Table columns={previewColumns} data={previewPaged} keyExtractor={(row) => row.id} />
-            )
           ) : liveInstitutes.length === 0 ? (
             <EmptyState
               icon={<Building2 className="w-6 h-6" />}
@@ -797,12 +656,12 @@ export const InstituteManagementPage: React.FC = () => {
             <Table columns={liveColumns} data={liveInstitutes} keyExtractor={(row) => row.id} />
           )}
 
-          {(previewMode || liveStatus === 'ready') && currentTotalCount > 0 && (
+          {liveStatus === 'ready' && liveMeta.total > 0 && (
             <div className="mt-4 pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-slate-500">
               <span>
                 Showing page <strong className="text-slate-800">{page}</strong> of{' '}
-                <strong className="text-slate-800">{currentTotalPages}</strong> ({currentTotalCount}{' '}
-                {currentTotalCount === 1 ? 'institute' : 'institutes'})
+                <strong className="text-slate-800">{liveMeta.totalPages}</strong> ({liveMeta.total}{' '}
+                {liveMeta.total === 1 ? 'institute' : 'institutes'})
               </span>
               <div className="flex items-center gap-2">
                 <Button
@@ -816,8 +675,8 @@ export const InstituteManagementPage: React.FC = () => {
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={page >= currentTotalPages}
-                  onClick={() => setPage((p) => Math.min(currentTotalPages, p + 1))}
+                  disabled={page >= liveMeta.totalPages}
+                  onClick={() => setPage((p) => Math.min(liveMeta.totalPages, p + 1))}
                 >
                   Next <ChevronRight className="w-3.5 h-3.5 ml-1" />
                 </Button>
@@ -833,13 +692,10 @@ export const InstituteManagementPage: React.FC = () => {
         onClose={() => {
           setDetailOpen(false);
           setSelectedLiveInstitute(null);
-          setSelectedPreviewInstitute(null);
           setDetailError(null);
         }}
-        title={
-          selectedLiveInstitute?.name || selectedPreviewInstitute?.name || 'Institute Details'
-        }
-        description={previewMode ? 'Preview institute profile' : 'Live institute profile metadata'}
+        title={selectedLiveInstitute?.name || 'Institute Details'}
+        description="Live institute profile metadata"
       >
         {detailLoading && !selectedLiveInstitute ? (
           <LoadingState message="Loading institute details..." />
@@ -918,51 +774,128 @@ export const InstituteManagementPage: React.FC = () => {
                     {selectedLiveInstitute.id}
                   </span>
                 </div>
-              </div>
-            )}
+                <div className="sm:col-span-2 pt-2 mt-1 border-t border-slate-200 space-y-2">
+                  <span className="text-slate-500 block">Assigned Dean</span>
+                  {selectedLiveInstitute.dean ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="font-semibold text-slate-900">
+                          {selectedLiveInstitute.dean.fullName}
+                        </span>
+                        <span className="text-xs text-slate-500 ml-2">
+                          {selectedLiveInstitute.dean.email}
+                        </span>
+                      </div>
+                      <Badge
+                        variant={
+                          selectedLiveInstitute.dean.accountStatus === 'active'
+                            ? 'emerald'
+                            : 'neutral'
+                        }
+                      >
+                        {selectedLiveInstitute.dean.accountStatus}
+                      </Badge>
+                    </div>
+                  ) : (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-600">
+                      Assignment Required
+                    </span>
+                  )}
 
-            {selectedPreviewInstitute && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3.5 rounded-lg border border-slate-200">
-                <div>
-                  <span className="text-slate-500 block">Institute Code</span>
-                  <span className="font-mono font-bold text-slate-900">
-                    {selectedPreviewInstitute.code}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-500 block">Status</span>
-                  <Badge
-                    variant={selectedPreviewInstitute.status === 'active' ? 'emerald' : 'neutral'}
-                    className="capitalize mt-0.5"
-                  >
-                    {selectedPreviewInstitute.status}
-                  </Badge>
-                </div>
-                <div>
-                  <span className="text-slate-500 block">Domain</span>
-                  <span className="font-medium text-slate-800">
-                    {selectedPreviewInstitute.domain || '—'}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-500 block">Location</span>
-                  <span className="font-medium text-slate-800">
-                    {[selectedPreviewInstitute.city, selectedPreviewInstitute.state]
-                      .filter(Boolean)
-                      .join(', ') || '—'}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-500 block">Contact Email</span>
-                  <span className="font-medium text-slate-800">
-                    {selectedPreviewInstitute.contactEmail || '—'}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-500 block">Contact Phone</span>
-                  <span className="font-medium text-slate-800">
-                    {selectedPreviewInstitute.contactPhone || '—'}
-                  </span>
+                  {deanActionError && <Alert type="error">{deanActionError}</Alert>}
+
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={deanSubmitting}
+                      onClick={() => {
+                        setDeanActionError(null);
+                        setReplaceDeanOpen((v) => !v);
+                      }}
+                    >
+                      {selectedLiveInstitute.dean ? 'Replace Dean' : 'Assign Dean'}
+                    </Button>
+                    {selectedLiveInstitute.dean && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={deanSubmitting}
+                        onClick={() => handleToggleDeanStatus(selectedLiveInstitute)}
+                      >
+                        {selectedLiveInstitute.dean.accountStatus === 'active'
+                          ? 'Deactivate Dean'
+                          : 'Activate Dean'}
+                      </Button>
+                    )}
+                  </div>
+
+                  {replaceDeanOpen && (
+                    <form
+                      onSubmit={handleReplaceDeanSubmit}
+                      className="mt-2 p-3 rounded-lg bg-white border border-slate-200 space-y-2.5"
+                    >
+                      <p className="text-xs text-slate-600">
+                        Previous active Dean sessions will be revoked immediately. Existing TPO
+                        accounts are preserved.
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <Input
+                          label="New Dean Full Name"
+                          required
+                          disabled={deanSubmitting}
+                          value={replaceDeanForm.fullName}
+                          onChange={(e) =>
+                            setReplaceDeanForm((s) => ({ ...s, fullName: e.target.value }))
+                          }
+                        />
+                        <Input
+                          label="New Dean Email"
+                          type="email"
+                          required
+                          disabled={deanSubmitting}
+                          value={replaceDeanForm.email}
+                          onChange={(e) =>
+                            setReplaceDeanForm((s) => ({ ...s, email: e.target.value }))
+                          }
+                        />
+                        <Input
+                          label="Initial Strong Password (12+ chars)"
+                          type="password"
+                          required
+                          disabled={deanSubmitting}
+                          value={replaceDeanForm.password}
+                          onChange={(e) =>
+                            setReplaceDeanForm((s) => ({ ...s, password: e.target.value }))
+                          }
+                        />
+                        <Input
+                          label="Phone (Optional)"
+                          disabled={deanSubmitting}
+                          value={replaceDeanForm.phone}
+                          onChange={(e) =>
+                            setReplaceDeanForm((s) => ({ ...s, phone: e.target.value }))
+                          }
+                        />
+                      </div>
+                      <div className="flex justify-end gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={deanSubmitting}
+                          onClick={() => setReplaceDeanOpen(false)}
+                        >
+                          Cancel
+                        </Button>
+                        <Button type="submit" variant="primary" size="sm" disabled={deanSubmitting}>
+                          {deanSubmitting ? 'Replacing...' : 'Confirm Replace Dean'}
+                        </Button>
+                      </div>
+                    </form>
+                  )}
                 </div>
               </div>
             )}
@@ -976,20 +909,8 @@ export const InstituteManagementPage: React.FC = () => {
         onClose={() => {
           if (!formSubmitting) setFormOpen(false);
         }}
-        title={
-          editingId
-            ? previewMode
-              ? 'Edit Institute (Preview)'
-              : 'Edit Institute'
-            : previewMode
-              ? 'Create Institute (Preview)'
-              : 'Create Institute'
-        }
-        description={
-          previewMode
-            ? 'Updates local preview state only.'
-            : 'Code is normalized to UPPERCASE and optional domain to lowercase.'
-        }
+        title={editingId ? 'Edit Institute' : 'Create Institute'}
+        description="Code is normalized to UPPERCASE and optional domain to lowercase."
       >
         <form onSubmit={(e) => void handleFormSubmit(e)} className="space-y-3">
           {formError && (
@@ -1095,6 +1016,47 @@ export const InstituteManagementPage: React.FC = () => {
             </div>
           </div>
 
+          {!editingId && (
+            <div className="pt-3 border-t border-slate-200 space-y-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                First Institute Dean (Created Atomically)
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Input
+                  label="Dean Full Name"
+                  required
+                  disabled={formSubmitting}
+                  value={formState.deanFullName}
+                  onChange={(e) => setFormState((s) => ({ ...s, deanFullName: e.target.value }))}
+                />
+                <Input
+                  label="Dean Email"
+                  type="email"
+                  required
+                  disabled={formSubmitting}
+                  value={formState.deanEmail}
+                  onChange={(e) => setFormState((s) => ({ ...s, deanEmail: e.target.value }))}
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Input
+                  label="Dean Initial Password (12+ chars)"
+                  type="password"
+                  required
+                  disabled={formSubmitting}
+                  value={formState.deanPassword}
+                  onChange={(e) => setFormState((s) => ({ ...s, deanPassword: e.target.value }))}
+                />
+                <Input
+                  label="Dean Phone (Optional)"
+                  disabled={formSubmitting}
+                  value={formState.deanPhone}
+                  onChange={(e) => setFormState((s) => ({ ...s, deanPhone: e.target.value }))}
+                />
+              </div>
+            </div>
+          )}
+
           <div className="pt-2 flex justify-end gap-2">
             <Button
               type="button"
@@ -1108,11 +1070,9 @@ export const InstituteManagementPage: React.FC = () => {
             <Button type="submit" variant="primary" size="sm" disabled={formSubmitting}>
               {formSubmitting
                 ? 'Saving...'
-                : previewMode
-                  ? 'Save Preview'
-                  : editingId
-                    ? 'Save Changes'
-                    : 'Create Institute'}
+                : editingId
+                  ? 'Save Changes'
+                  : 'Create Institute'}
             </Button>
           </div>
         </form>

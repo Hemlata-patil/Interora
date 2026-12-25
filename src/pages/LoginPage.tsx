@@ -28,7 +28,7 @@ export const LoginPage: React.FC = () => {
     }
 
     const activeRole = res.role || 'student';
-    navigate(`/${activeRole}`);
+    navigate(activeRole === 'dean' ? '/admin' : `/${activeRole}`);
   };
 
   return (

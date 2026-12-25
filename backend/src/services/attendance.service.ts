@@ -1,6 +1,7 @@
 import { Prisma, AttendanceStatus } from '@prisma/client';
 import prisma from './prisma.service';
 import { AppError } from '../middleware/errorHandler';
+import { assertAdminSameInstituteByAssignment, resolveCallerActiveInstituteId } from '../utils/instituteScope';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types & Interfaces
@@ -54,6 +55,7 @@ export interface AttendanceFilters {
 export interface UserContext {
   id: string;
   role: string;
+  instituteId?: string | null;
 }
 
 export interface StudentCheckInInput {
@@ -447,6 +449,10 @@ export async function getAssignmentAttendance(
     );
   }
 
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, assignment.id);
+  }
+
   const where: Prisma.AttendanceRecordWhereInput = {
     assignmentId,
   };
@@ -503,6 +509,10 @@ export async function getAttendanceById(id: string, user: UserContext) {
     );
   }
 
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, assignment.id);
+  }
+
   return record;
 }
 
@@ -545,6 +555,10 @@ export async function createAttendance(input: CreateAttendanceInput, user: UserC
       403,
       'You are not authorized to create attendance for this assignment.'
     );
+  }
+
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, assignment.id);
   }
 
   // Lifecycle check
@@ -665,6 +679,10 @@ export async function updateAttendance(
     );
   }
 
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, record.assignmentId);
+  }
+
   const data: Prisma.AttendanceRecordUpdateInput = {};
 
   if (input.status !== undefined) data.status = input.status;
@@ -757,6 +775,10 @@ export async function getAttendanceSummary(assignmentId: string, user: UserConte
     );
   }
 
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, assignment.id);
+  }
+
   const records = await prisma.attendanceRecord.findMany({
     where: { assignmentId },
     orderBy: { attendanceDate: 'desc' },
@@ -835,7 +857,13 @@ export async function listAttendanceRecords(
     assignmentWhere.facultyMentorId = user.id;
   } else if (user.role === 'mentor') {
     assignmentWhere.industryMentorId = user.id;
-  } else if (user.role !== 'admin') {
+  } else if (user.role === 'admin') {
+    const callerInstituteId = await resolveCallerActiveInstituteId(user);
+    (where as Record<string, any>).assignment = {
+      ...(typeof where.assignment === 'object' && where.assignment !== null ? (where.assignment as Record<string, any>) : {}),
+      student: { department: { instituteId: callerInstituteId } },
+    };
+  } else {
     throw new AppError(403, 'You do not have permission to view attendance records.');
   }
 

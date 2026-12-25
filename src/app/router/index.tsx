@@ -4,7 +4,7 @@ import { LandingPage } from '@/pages/LandingPage';
 import { LoginPage } from '@/pages/LoginPage';
 import { RegisterPage } from '@/pages/RegisterPage';
 import { VerifyCertificatePage } from '@/pages/VerifyCertificatePage';
-import { StudentLayout, FacultyLayout, CompanyLayout, AdminLayout, MentorLayout, HodLayout, SuperAdminLayout } from '@/app/layouts/RoleLayouts';
+import { StudentLayout, FacultyLayout, CompanyLayout, AdminLayout, TpoLayout, MentorLayout, HodLayout, SuperAdminLayout } from '@/app/layouts/RoleLayouts';
 import { SuperAdminDashboard } from '@/features/superAdmin/SuperAdminDashboard';
 import { InstituteManagementPage } from '@/features/superAdmin/InstituteManagementPage';
 import { TpoManagementPage } from '@/features/superAdmin/TpoManagementPage';
@@ -83,6 +83,13 @@ import { HodAssignments } from '@/features/hod/HodAssignments';
 import { HodProgress } from '@/features/hod/HodProgress';
 import { HodInternships } from '@/features/hod/HodInternships';
 import { HodProfile } from '@/features/hod/HodProfile';
+import { AdminTposPage } from '@/features/admin/AdminTposPage';
+import { TpoDashboard } from '@/features/tpo/TpoDashboard';
+import { TpoStudentsPage } from '@/features/tpo/TpoStudentsPage';
+import { TpoDrivesPage } from '@/features/tpo/TpoDrivesPage';
+import { TpoApplicationsPage } from '@/features/tpo/TpoApplicationsPage';
+import { TpoNotificationsPage } from '@/features/tpo/TpoNotificationsPage';
+import { TpoProfilePage } from '@/features/tpo/TpoProfilePage';
 
 const router = createBrowserRouter([
   // Public Routes
@@ -190,6 +197,7 @@ const router = createBrowserRouter([
       { path: 'internships', element: <AdminInternships /> },
       { path: 'companies', element: <AdminCompanies /> },
       { path: 'hods', element: <AdminHODs /> },
+      { path: 'tpos', element: <AdminTposPage /> },
       { path: 'certificates', element: <AdminCertificates /> },
       { path: 'analytics', element: <AdminAnalytics /> },
       { path: 'profile', element: <AdminProfile /> },
@@ -208,6 +216,25 @@ const router = createBrowserRouter([
       { path: 'progress', element: <HodProgress /> },
       { path: 'internships', element: <HodInternships /> },
       { path: 'profile', element: <HodProfile /> },
+    ],
+  },
+
+  // Legacy /dean redirects to the shared Institute Admin dashboard (/admin)
+  { path: '/dean', element: <Navigate to="/admin" replace /> },
+  { path: '/dean/dashboard', element: <Navigate to="/admin" replace /> },
+  { path: '/dean/tpos', element: <Navigate to="/admin/tpos" replace /> },
+
+  // Separate Lightweight TPO Placement Dashboard
+  {
+    path: '/tpo',
+    element: <TpoLayout />,
+    children: [
+      { index: true, element: <TpoDashboard /> },
+      { path: 'students', element: <TpoStudentsPage /> },
+      { path: 'drives', element: <TpoDrivesPage /> },
+      { path: 'applications', element: <TpoApplicationsPage /> },
+      { path: 'notifications', element: <TpoNotificationsPage /> },
+      { path: 'profile', element: <TpoProfilePage /> },
     ],
   },
 

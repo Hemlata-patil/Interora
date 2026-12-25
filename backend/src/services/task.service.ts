@@ -1,6 +1,7 @@
 import { Prisma, TaskStatus, PriorityLevel, SubmissionReviewStatus } from '@prisma/client';
 import prisma from './prisma.service';
 import { AppError } from '../middleware/errorHandler';
+import { assertAdminSameInstituteByAssignment, resolveCallerActiveInstituteId } from '../utils/instituteScope';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types & Interfaces
@@ -52,6 +53,7 @@ export interface TaskFilters {
 export interface UserContext {
   id: string;
   role: string;
+  instituteId?: string | null;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -201,7 +203,13 @@ export async function listTasks(filters: TaskFilters, user: UserContext) {
     assignmentWhere.facultyMentorId = user.id;
   } else if (user.role === 'mentor') {
     assignmentWhere.industryMentorId = user.id;
-  } else if (user.role !== 'admin') {
+  } else if (user.role === 'admin') {
+    const callerInstituteId = await resolveCallerActiveInstituteId(user);
+    (where as Record<string, any>).assignment = {
+      ...(typeof where.assignment === 'object' && where.assignment !== null ? (where.assignment as Record<string, any>) : {}),
+      student: { department: { instituteId: callerInstituteId } },
+    };
+  } else {
     throw new AppError(403, 'You do not have permission to view tasks.');
   }
 
@@ -333,6 +341,10 @@ export async function getTaskById(id: string, user: UserContext) {
     throw new AppError(403, 'You are not authorized to view this task.');
   }
 
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, assignment.id);
+  }
+
   return task;
 }
 
@@ -370,6 +382,10 @@ export async function createTask(input: CreateTaskInput, user: UserContext) {
       403,
       'You are not authorized to create tasks for this assignment.'
     );
+  }
+
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, assignment.id);
   }
 
   if (assignment.status === 'terminated' || assignment.status === 'completed') {
@@ -473,6 +489,10 @@ export async function updateTask(id: string, input: UpdateTaskInput, user: UserC
     throw new AppError(403, 'You are not authorized to update this task.');
   }
 
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, task.assignmentId);
+  }
+
   const data: Prisma.TaskUpdateInput = {};
 
   if (input.title !== undefined) data.title = input.title.trim();
@@ -528,6 +548,10 @@ export async function updateTaskStatus(
 
   if (!isStudent && !isCompany && !isFaculty && !isAdmin) {
     throw new AppError(403, 'You are not authorized to modify this task status.');
+  }
+
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, task.assignmentId);
   }
 
   // Student permission constraint: only allowed to advance to in_progress
@@ -663,6 +687,10 @@ export async function getTaskSubmissions(taskId: string, user: UserContext) {
     );
   }
 
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, task.assignmentId);
+  }
+
   return prisma.taskSubmission.findMany({
     where: { taskId },
     orderBy: { submittedAt: 'desc' },
@@ -747,6 +775,10 @@ export async function reviewTaskSubmission(
       403,
       'You are not authorized to review submissions for this task.'
     );
+  }
+
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, task.assignmentId);
   }
 
   const submission = await prisma.taskSubmission.findUnique({

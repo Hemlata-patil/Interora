@@ -76,6 +76,7 @@ export async function listPlacementReadinessSnapshotsController(
     const snapshots = await placementService.listPlacementReadinessSnapshots(filters, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof snapshots> = {
@@ -113,6 +114,7 @@ export async function getLatestPlacementReadinessController(
     const snapshot = await placementService.getLatestPlacementReadiness(targetStudentId, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof snapshot> = {
@@ -142,6 +144,7 @@ export async function getPlacementReadinessByIdController(
     const snapshot = await placementService.getPlacementReadinessById(id, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof snapshot> = {
@@ -191,6 +194,7 @@ export async function calculatePlacementReadinessController(
     const snapshot = await placementService.calculateAndSavePlacementReadiness(targetStudentId, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof snapshot> = {
@@ -221,6 +225,7 @@ export async function recalculatePlacementReadinessController(
     const snapshot = await placementService.recalculatePlacementReadiness(id, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof snapshot> = {
@@ -251,6 +256,7 @@ export async function deletePlacementReadinessController(
     const deleted = await placementService.deletePlacementReadiness(id, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof deleted> = {

@@ -9,6 +9,7 @@ import { AppError } from '../middleware/errorHandler';
 export interface UserContext {
   id: string;
   role: string;
+  instituteId?: string | null;
 }
 
 export interface CreateConversationInput {
@@ -102,10 +103,8 @@ const CONVERSATION_DETAIL_SELECT = {
 export async function ensureConversationParticipant(
   conversationId: string,
   userId: string,
-  role?: string
+  _role?: string
 ): Promise<void> {
-  if (role === 'admin') return;
-
   const participant = await prisma.chatParticipant.findUnique({
     where: {
       conversationId_userId: {
@@ -304,16 +303,13 @@ export async function getStudentMentorContacts(
  * Lists conversations in which the user is a participant.
  */
 export async function listUserConversations(user: UserContext) {
-  const where: Prisma.ChatConversationWhereInput =
-    user.role === 'admin'
-      ? {}
-      : {
-          participants: {
-            some: {
-              userId: user.id,
-            },
-          },
-        };
+  const where: Prisma.ChatConversationWhereInput = {
+    participants: {
+      some: {
+        userId: user.id,
+      },
+    },
+  };
 
   return prisma.chatConversation.findMany({
     where,
@@ -351,7 +347,7 @@ export async function getConversationById(
   }
 
   const isParticipant = conversation.participants.some((p) => p.userId === user.id);
-  if (!isParticipant && user.role !== 'admin') {
+  if (!isParticipant) {
     throw new AppError(403, 'You are not authorized to view this conversation.');
   }
 
@@ -539,8 +535,8 @@ export async function removeParticipantFromConversation(
     throw new AppError(404, 'Conversation not found.');
   }
 
-  // A user can remove themselves (leave), or existing participant / admin can remove
-  if (targetUserId !== user.id && user.role !== 'admin') {
+  // Strictly participant-only: a user can leave or an existing participant can remove
+  if (targetUserId !== user.id) {
     await ensureConversationParticipant(conversationId, user.id, user.role);
   }
 
@@ -680,7 +676,7 @@ export async function deleteMessage(messageId: string, user: UserContext) {
     throw new AppError(404, 'Message not found.');
   }
 
-  if (message.senderId !== user.id && user.role !== 'admin') {
+  if (message.senderId !== user.id) {
     throw new AppError(403, 'You can only delete your own messages.');
   }
 

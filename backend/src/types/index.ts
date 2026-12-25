@@ -16,6 +16,7 @@ export type UserRole =
   | 'admin'
   | 'hod'
   | 'tpo'
+  | 'dean'
   | 'super_admin';
 
 export type AccountStatus = 'pending' | 'active' | 'inactive' | 'suspended';

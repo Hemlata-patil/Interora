@@ -1,5 +1,3 @@
-import { initialCompanyApplications } from '@/features/admin/AdminCompanies';
-import { initialFacultyMentors } from '@/features/admin/AdminFacultyMentors';
 import { apiClient, ApiClientError } from '@/services/api/apiClient';
 import { getFriendlyErrorMessage } from '@/utils/friendlyError';
 import type { UserRole } from '@/types';

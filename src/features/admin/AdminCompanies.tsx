@@ -42,57 +42,9 @@ export interface CompanyApplication {
   tempPassword?: string;
 }
 
-export const initialCompanyApplications: CompanyApplication[] = [
-  {
-    id: 'comp-app-1',
-    companyName: 'TechCorp Solutions',
-    industryDomain: 'Software & Cloud Services',
-    contactPerson: 'Robert Chen',
-    email: 'contact@techcorp.com',
-    phone: '+91 98765 43210',
-    website: 'https://techcorp.com',
-    appliedDate: '2026-08-01',
-    status: 'Approved',
-    invitationSent: false,
-    internshipCount: 3,
-    mentorCount: 2,
-    tempPassword: 'company@123',
-  },
-  {
-    id: 'comp-app-2',
-    companyName: 'DataCorp Analytics',
-    industryDomain: 'Data Science & AI Solutions',
-    contactPerson: 'Amanda Vance',
-    email: 'recruitment@datacorp.io',
-    phone: '+91 98765 12345',
-    website: 'https://datacorp.io',
-    appliedDate: '2026-08-05',
-    status: 'Approved',
-    invitationSent: false,
-    internshipCount: 2,
-    mentorCount: 1,
-    tempPassword: 'company@123',
-  },
-  {
-    id: 'comp-app-3',
-    companyName: 'NextGen Robotics Labs',
-    industryDomain: 'Automation & Hardware Engineering',
-    contactPerson: 'Dr. Vikrum Patel',
-    email: 'partnerships@nextgenlabs.org',
-    phone: '+91 98123 45678',
-    website: 'https://nextgenlabs.org',
-    appliedDate: '2026-08-15',
-    status: 'Pending',
-    invitationSent: false,
-    internshipCount: 0,
-    mentorCount: 0,
-    tempPassword: 'company@123',
-  },
-];
-
 export const AdminCompanies: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'APPLICATIONS' | 'APPROVED'>('APPROVED');
-  const [companyApps, setCompanyApps] = useState<CompanyApplication[]>(initialCompanyApplications);
+  const [companyApps, setCompanyApps] = useState<CompanyApplication[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedApp, setSelectedApp] = useState<CompanyApplication | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -110,15 +62,18 @@ export const AdminCompanies: React.FC = () => {
     phone: '',
     website: '',
     status: 'Approved' as 'Approved' | 'Pending',
-    tempPassword: 'company@123',
+    tempPassword: '',
   });
   const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     const loadBackendData = async () => {
-      const backendCompanies = await fetchCompanyApplicationsBackend();
-      if (backendCompanies && backendCompanies.length > 0) {
-        setCompanyApps(backendCompanies);
+      try {
+        const backendCompanies = await fetchCompanyApplicationsBackend();
+        setCompanyApps(Array.isArray(backendCompanies) ? backendCompanies : []);
+      } catch (err) {
+        console.error('[AdminCompanies] Failed to load companies:', err);
+        setCompanyApps([]);
       }
     };
     loadBackendData();
@@ -205,7 +160,21 @@ export const AdminCompanies: React.FC = () => {
       return;
     }
 
+    if (!newCompany.tempPassword || newCompany.tempPassword.trim().length < 12) {
+      setActionError('An initial password of at least 12 characters is required.');
+      return;
+    }
+
     setIsSubmittingNew(true);
+    setActionError(null);
+
+    try {
+      await createCompanyDirectBackend(newCompany);
+    } catch (err: any) {
+      setIsSubmittingNew(false);
+      setActionError(err?.message || 'Failed to create company account.');
+      return;
+    }
 
     const createdRecord: CompanyApplication = {
       id: `comp-direct-${Date.now()}`,
@@ -224,17 +193,9 @@ export const AdminCompanies: React.FC = () => {
       invitationSent: false,
       internshipCount: 0,
       mentorCount: 0,
-      tempPassword: newCompany.tempPassword || 'company@123',
     };
 
-    try {
-      await createCompanyDirectBackend(newCompany);
-    } catch (err) {
-      console.warn('Backend call notice:', err);
-    }
-
     setCompanyApps((prev) => [createdRecord, ...prev]);
-    initialCompanyApplications.unshift(createdRecord);
 
     setIsSubmittingNew(false);
     setIsAddModalOpen(false);
@@ -256,7 +217,7 @@ export const AdminCompanies: React.FC = () => {
       phone: '',
       website: '',
       status: 'Approved',
-      tempPassword: 'company@123',
+      tempPassword: '',
     });
   };
 
@@ -574,7 +535,7 @@ export const AdminCompanies: React.FC = () => {
                 <Input
                   required
                   type={showPassword ? 'text' : 'password'}
-                  placeholder="e.g. company@123"
+                  placeholder="Enter a strong initial password (min 12 chars)"
                   value={newCompany.tempPassword}
                   onChange={(e) => setNewCompany({ ...newCompany, tempPassword: e.target.value })}
                   className="pr-10"

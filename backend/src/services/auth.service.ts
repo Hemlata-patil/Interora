@@ -367,6 +367,25 @@ export async function login(
     throw new AppError(401, 'Your account has been deactivated. Please contact support.');
   }
 
+  // 5b. Enforce institute validity for assigned accounts, TPO, and Dean roles
+  if ((profile.role === AppRole.tpo || profile.role === AppRole.dean) && !profile.instituteId) {
+    throw new AppError(
+      403,
+      'Your account is not assigned to an institute. Contact the Super Admin.'
+    );
+  }
+  if (profile.instituteId) {
+    const institute = await withDbRetry(() =>
+      prisma.institute.findUnique({
+        where: { id: profile.instituteId! },
+        select: { status: true },
+      })
+    );
+    if (!institute || institute.status !== 'active') {
+      throw new AppError(403, 'Your assigned institute is currently inactive.');
+    }
+  }
+
   // 6. Issue JWT (pending company accounts get a token but will be blocked by route guards)
   const token = signToken({
     sub: profile.id,

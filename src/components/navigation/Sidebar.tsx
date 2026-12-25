@@ -402,6 +402,116 @@ export const Sidebar: React.FC<SidebarProps> = ({
           },
         ];
 
+      case 'dean':
+        return [
+          {
+            label: 'Dashboard',
+            path: '/admin',
+            icon: LayoutDashboard,
+            group: 'Overview',
+          },
+          {
+            label: 'TPO Management',
+            path: '/admin/tpos',
+            icon: GraduationCap,
+            group: 'Institute Administration',
+          },
+          {
+            label: 'Student Applications',
+            path: '/admin/applications',
+            icon: FileText,
+            group: 'Administration',
+          },
+          {
+            label: 'User Management',
+            path: '/admin/users',
+            icon: Users,
+            group: 'Administration',
+          },
+          {
+            label: 'Internships',
+            path: '/admin/internships',
+            icon: Briefcase,
+            group: 'Administration',
+          },
+          {
+            label: 'Industry & Company Management',
+            path: '/admin/companies',
+            icon: Building2,
+            group: 'Administration',
+          },
+          {
+            label: 'HOD Management',
+            path: '/admin/hods',
+            icon: GraduationCap,
+            group: 'Administration',
+          },
+          {
+            label: 'PPO Approvals',
+            path: '/admin/ppos',
+            icon: CheckSquare,
+            group: 'Oversight',
+          },
+          {
+            label: 'Certificates',
+            path: '/admin/certificates',
+            icon: Award,
+            group: 'Oversight',
+          },
+          {
+            label: 'System Analytics',
+            path: '/admin/analytics',
+            icon: BarChart3,
+            group: 'Oversight',
+          },
+          {
+            label: 'Profile',
+            path: '/admin/profile',
+            icon: User,
+            group: 'Account',
+          },
+        ];
+
+      case 'tpo':
+        return [
+          {
+            label: 'Overview',
+            path: '/tpo',
+            icon: LayoutDashboard,
+            group: 'Placement Operations',
+          },
+          {
+            label: 'Students',
+            path: '/tpo/students',
+            icon: Users,
+            group: 'Placement Operations',
+          },
+          {
+            label: 'Placement Drives',
+            path: '/tpo/drives',
+            icon: Briefcase,
+            group: 'Placement Operations',
+          },
+          {
+            label: 'Applications',
+            path: '/tpo/applications',
+            icon: FileText,
+            group: 'Placement Operations',
+          },
+          {
+            label: 'Notifications',
+            path: '/tpo/notifications',
+            icon: MessageCircle,
+            group: 'Updates',
+          },
+          {
+            label: 'Profile',
+            path: '/tpo/profile',
+            icon: User,
+            group: 'Account',
+          },
+        ];
+
       case 'hod':
         return [
           {

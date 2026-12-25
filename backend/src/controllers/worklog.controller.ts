@@ -148,6 +148,7 @@ export async function listWorkLogsController(
     const workLogs = await worklogService.listWorkLogs(filters, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof workLogs> = {
@@ -178,6 +179,7 @@ export async function getWorkLogByIdController(
     const workLog = await worklogService.getWorkLogById(id, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof workLog> = {
@@ -218,6 +220,7 @@ export async function createWorkLogController(
     const workLog = await worklogService.createWorkLog(parsed.data, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof workLog> = {
@@ -260,6 +263,7 @@ export async function updateWorkLogController(
     const workLog = await worklogService.updateWorkLog(id, parsed.data, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof workLog> = {
@@ -291,6 +295,7 @@ export async function deleteWorkLogController(
     const result = await worklogService.deleteWorkLog(id, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof result> = {

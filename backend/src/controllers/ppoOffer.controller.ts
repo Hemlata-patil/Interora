@@ -170,6 +170,7 @@ export async function listPPOOffersController(
     const offers = await ppoService.listPPOOffers(filters, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof offers> = {
@@ -199,6 +200,7 @@ export async function getPPOOfferByIdController(
     const offer = await ppoService.getPPOOfferById(id, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof offer> = {
@@ -238,6 +240,7 @@ export async function createPPOOfferController(
     const offer = await ppoService.createPPOOffer(parsed.data, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof offer> = {
@@ -279,6 +282,7 @@ export async function updatePPOOfferController(
     const offer = await ppoService.updatePPOOffer(id, parsed.data, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof offer> = {
@@ -320,6 +324,7 @@ export async function respondToPPOOfferController(
     const offer = await ppoService.respondToPPOOffer(id, parsed.data, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof offer> = {
@@ -350,6 +355,7 @@ export async function deletePPOOfferController(
     const deleted = await ppoService.deletePPOOffer(id, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof deleted> = {

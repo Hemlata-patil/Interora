@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/Button';
 import type { UserRole } from '@/types';
 import { useNavigate } from 'react-router-dom';
 
-import { mockCompanyNotifications } from '@/features/faculty/mockData';
 import { logoutUserBackend } from '@/services/api/backendService';
 import { logoutSuperAdminBackend } from '@/services/api/superAdminService';
 
@@ -43,9 +42,7 @@ export const Header: React.FC<HeaderProps> = ({ role, avatarUrl, userName, onMen
     navigate('/login');
   };
   
-  const unreadCount = role === 'company' 
-    ? mockCompanyNotifications.filter(n => !n.read).length
-    : 0;
+  const unreadCount = 0;
 
   const handleNotificationClick = () => {
     if (role === 'company') {

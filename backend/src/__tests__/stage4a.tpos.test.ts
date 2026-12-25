@@ -472,165 +472,82 @@ describe('Stage 4A — Super Admin Institute-Scoped TPO Management', () => {
     }
   });
 
-  it('2. Creates multiple TPOs per institute, hashes password, enforces strong password, and hides sensitive fields', async () => {
-    const res1 = await requestJson('/api/super-admin/tpos', {
+  async function seedMockTpo(input: {
+    fullName: string;
+    email: string;
+    instituteId: string;
+    accountStatus?: AccountStatus;
+    phone?: string | null;
+    designation?: string | null;
+  }): Promise<MockProfileRow> {
+    const now = new Date();
+    const id = crypto.randomUUID();
+    const row: MockProfileRow = {
+      id,
+      email: input.email.trim().toLowerCase(),
+      fullName: input.fullName.trim(),
+      role: AppRole.tpo,
+      accountStatus: input.accountStatus ?? AccountStatus.active,
+      passwordHash: await bcrypt.hash(VALID_TPO_PASSWORD, 4),
+      phone: input.phone ?? null,
+      avatarUrl: null,
+      designation: input.designation ?? 'Training & Placement Officer',
+      qualification: null,
+      instituteId: input.instituteId,
+      tokenVersion: 0,
+      createdAt: now,
+      updatedAt: now,
+    };
+    mockProfiles.set(id, row);
+    return row;
+  }
+
+  it('2. Blocks direct Super Admin TPO creation (403) per Stage 5 Dean delegation architecture', async () => {
+    const res = await requestJson('/api/super-admin/tpos', {
       method: 'POST',
       headers: { Cookie: `interora_sa_session=${saToken}` },
       body: {
         fullName: 'Dr. Sneha Deshmukh',
-        email: '  Sneha.TPO@IITMain.EDU ',
+        email: 'sneha.tpo@iitmain.edu',
         instituteId: INST_ACTIVE_1_ID,
         initialPassword: VALID_TPO_PASSWORD,
         phone: '+91 98220 11002',
         designation: 'Chief TPO',
       },
     });
-    assert.equal(res1.status, 201);
-    assert.equal(res1.body.data.role, 'tpo');
-    assert.equal(res1.body.data.email, 'sneha.tpo@iitmain.edu');
-    assert.equal(res1.body.data.instituteId, INST_ACTIVE_1_ID);
-    assert.equal(res1.body.data.institute.code, 'IIT-MAIN');
-    assert.equal(res1.rawText.includes('passwordHash'), false);
-    assert.equal(res1.rawText.includes(VALID_TPO_PASSWORD), false);
-    assert.equal(res1.rawText.includes('tokenVersion'), false);
-
-    // Second TPO assigned to the SAME institute is permitted
-    const res2 = await requestJson('/api/super-admin/tpos', {
-      method: 'POST',
-      headers: { Cookie: `interora_sa_session=${saToken}` },
-      body: {
-        fullName: 'Amit Joshi',
-        email: 'amit.tpo@iitmain.edu',
-        instituteId: INST_ACTIVE_1_ID,
-        initialPassword: VALID_TPO_PASSWORD,
-      },
-    });
-    assert.equal(res2.status, 201);
-    assert.equal(res2.body.data.instituteId, INST_ACTIVE_1_ID);
-
-    // Stored hash is bcrypt and distinct from plaintext
-    const stored1 = mockProfiles.get(res1.body.data.id)!;
-    assert.ok(stored1.passwordHash);
-    assert.equal(await bcrypt.compare(VALID_TPO_PASSWORD, stored1.passwordHash!), true);
-
-    // Audit records exist without leaking password/hash
-    assert.equal(auditLogs.length, 2);
-    assert.equal(auditLogs[0].action, 'TPO_CREATED');
-    assert.equal(auditLogs[0].actorId, SA_ID);
-    assert.equal(auditLogs[0].actorRole, 'super_admin');
-    assert.equal(auditLogs[0].entityType, 'profile');
-    assert.equal(auditLogs[0].entityId, res1.body.data.id);
-    assert.equal(JSON.stringify(auditLogs).includes(VALID_TPO_PASSWORD), false);
-    assert.equal(JSON.stringify(auditLogs).includes(stored1.passwordHash!), false);
+    assert.equal(res.status, 403);
+    assert.equal(res.rawText.includes('passwordHash'), false);
+    assert.equal(res.rawText.includes(VALID_TPO_PASSWORD), false);
+    assert.equal(mockProfiles.size, 3);
   });
 
-  it('3. Enforces institute assignment, weak password rejection, duplicate email 409, and rejects inactive institute', async () => {
-    // Missing instituteId
-    const missingInst = await requestJson('/api/super-admin/tpos', {
-      method: 'POST',
-      headers: { Cookie: `interora_sa_session=${saToken}` },
-      body: {
-        fullName: 'No Institute TPO',
-        email: 'noinst@interora.test',
-        initialPassword: VALID_TPO_PASSWORD,
-      },
-    });
-    assert.equal(missingInst.status, 400);
-
-    // Inactive institute rejected
-    const inactiveInst = await requestJson('/api/super-admin/tpos', {
-      method: 'POST',
-      headers: { Cookie: `interora_sa_session=${saToken}` },
-      body: {
-        fullName: 'Inactive Inst TPO',
-        email: 'inactinst@interora.test',
-        instituteId: INST_INACTIVE_ID,
-        initialPassword: VALID_TPO_PASSWORD,
-      },
-    });
-    assert.equal(inactiveInst.status, 400);
-
-    // Nonexistent institute rejected
-    const unknownInst = await requestJson('/api/super-admin/tpos', {
-      method: 'POST',
-      headers: { Cookie: `interora_sa_session=${saToken}` },
-      body: {
-        fullName: 'Unknown Inst TPO',
-        email: 'unkinst@interora.test',
-        instituteId: crypto.randomUUID(),
-        initialPassword: VALID_TPO_PASSWORD,
-      },
-    });
-    assert.equal(unknownInst.status, 404);
-
-    // Weak password rejected
-    const weakPwd = await requestJson('/api/super-admin/tpos', {
-      method: 'POST',
-      headers: { Cookie: `interora_sa_session=${saToken}` },
-      body: {
-        fullName: 'Weak Pwd TPO',
-        email: 'weak@interora.test',
-        instituteId: INST_ACTIVE_1_ID,
-        initialPassword: 'weak',
-      },
-    });
-    assert.equal(weakPwd.status, 400);
-
-    // Existing admin/student email cannot be promoted or duplicated
-    const dupAdmin = await requestJson('/api/super-admin/tpos', {
-      method: 'POST',
-      headers: { Cookie: `interora_sa_session=${saToken}` },
-      body: {
-        fullName: 'Promote Attempt',
-        email: 'legacy.admin.stage4a@interora.test',
-        instituteId: INST_ACTIVE_1_ID,
-        initialPassword: VALID_TPO_PASSWORD,
-      },
-    });
-    assert.equal(dupAdmin.status, 409);
-
-    // Untrusted role/accountStatus fields rejected by strict Zod schema
-    const tampered = await requestJson('/api/super-admin/tpos', {
-      method: 'POST',
-      headers: { Cookie: `interora_sa_session=${saToken}` },
-      body: {
-        fullName: 'Tamper Attempt',
-        email: 'tamper@interora.test',
-        instituteId: INST_ACTIVE_1_ID,
-        initialPassword: VALID_TPO_PASSWORD,
-        role: 'super_admin',
-      },
-    });
-    assert.equal(tampered.status, 400);
+  it('3. Continues rejecting direct Super Admin TPO creation even with invalid/inactive/duplicate payloads', async () => {
+    for (const payload of [
+      { fullName: 'No Institute TPO', email: 'noinst@interora.test', initialPassword: VALID_TPO_PASSWORD },
+      { fullName: 'Inactive Inst TPO', email: 'inactinst@interora.test', instituteId: INST_INACTIVE_ID, initialPassword: VALID_TPO_PASSWORD },
+      { fullName: 'Weak Pwd TPO', email: 'weak@interora.test', instituteId: INST_ACTIVE_1_ID, initialPassword: 'weak' },
+      { fullName: 'Promote Attempt', email: 'legacy.admin.stage4a@interora.test', instituteId: INST_ACTIVE_1_ID, initialPassword: VALID_TPO_PASSWORD },
+    ]) {
+      const res = await requestJson('/api/super-admin/tpos', {
+        method: 'POST',
+        headers: { Cookie: `interora_sa_session=${saToken}` },
+        body: payload,
+      });
+      assert.equal(res.status, 403);
+    }
   });
 
   it('4. Lists, searches, filters by institute/status, paginates, and retrieves single TPO cleanly', async () => {
-    await requestJson('/api/super-admin/tpos', {
-      method: 'POST',
-      headers: { Cookie: `interora_sa_session=${saToken}` },
-      body: {
-        fullName: 'Priya Nair',
-        email: 'priya.tpo@iitmain.edu',
-        instituteId: INST_ACTIVE_1_ID,
-        initialPassword: VALID_TPO_PASSWORD,
-      },
+    await seedMockTpo({
+      fullName: 'Priya Nair',
+      email: 'priya.tpo@iitmain.edu',
+      instituteId: INST_ACTIVE_1_ID,
     });
-    const tpo2 = await requestJson('/api/super-admin/tpos', {
-      method: 'POST',
-      headers: { Cookie: `interora_sa_session=${saToken}` },
-      body: {
-        fullName: 'Rohan Kulkarni',
-        email: 'rohan.tpo@isec.edu',
-        instituteId: INST_ACTIVE_2_ID,
-        initialPassword: VALID_TPO_PASSWORD,
-      },
-    });
-
-    // Deactivate tpo2 to verify status filter
-    await requestJson(`/api/super-admin/tpos/${tpo2.body.data.id}/status`, {
-      method: 'PATCH',
-      headers: { Cookie: `interora_sa_session=${saToken}` },
-      body: { status: 'inactive' },
+    const tpo2 = await seedMockTpo({
+      fullName: 'Rohan Kulkarni',
+      email: 'rohan.tpo@isec.edu',
+      instituteId: INST_ACTIVE_2_ID,
+      accountStatus: AccountStatus.inactive,
     });
 
     const listAll = await requestJson('/api/super-admin/tpos?page=1&limit=1', {
@@ -661,11 +578,11 @@ describe('Stage 4A — Super Admin Institute-Scoped TPO Management', () => {
     assert.equal(bySearch.body.data.length, 1);
 
     // Get by ID works for TPO, returns 404 for non-TPO (e.g. legacy admin or student)
-    const getOne = await requestJson(`/api/super-admin/tpos/${tpo2.body.data.id}`, {
+    const getOne = await requestJson(`/api/super-admin/tpos/${tpo2.id}`, {
       headers: { Cookie: `interora_sa_session=${saToken}` },
     });
     assert.equal(getOne.status, 200);
-    assert.equal(getOne.body.data.id, tpo2.body.data.id);
+    assert.equal(getOne.body.data.id, tpo2.id);
 
     const getStudentViaTpoRoute = await requestJson(`/api/super-admin/tpos/${STUDENT_ID}`, {
       headers: { Cookie: `interora_sa_session=${saToken}` },
@@ -674,17 +591,12 @@ describe('Stage 4A — Super Admin Institute-Scoped TPO Management', () => {
   });
 
   it('5. Updates details, bumps tokenVersion on institute reassignment & deactivation, and audits changes', async () => {
-    const created = await requestJson('/api/super-admin/tpos', {
-      method: 'POST',
-      headers: { Cookie: `interora_sa_session=${saToken}` },
-      body: {
-        fullName: 'Meera Iyer',
-        email: 'meera.tpo@iitmain.edu',
-        instituteId: INST_ACTIVE_1_ID,
-        initialPassword: VALID_TPO_PASSWORD,
-      },
+    const created = await seedMockTpo({
+      fullName: 'Meera Iyer',
+      email: 'meera.tpo@iitmain.edu',
+      instituteId: INST_ACTIVE_1_ID,
     });
-    const tpoId = created.body.data.id;
+    const tpoId = created.id;
 
     // Sign in via regular /api/auth/login -> succeeds and issues regular session cookie
     const loginRes = await requestJson('/api/auth/login', {
@@ -710,56 +622,24 @@ describe('Stage 4A — Super Admin Institute-Scoped TPO Management', () => {
     });
     assert.equal(saBlocked.status, 401);
 
-    // Reassign to inactive institute rejected
-    const badReassign = await requestJson(`/api/super-admin/tpos/${tpoId}`, {
+    // Stage 5: Super Admin cannot update, reassign, activate, deactivate, or delete TPO accounts
+    const patchRes = await requestJson(`/api/super-admin/tpos/${tpoId}`, {
       method: 'PATCH',
       headers: { Cookie: `interora_sa_session=${saToken}` },
-      body: { instituteId: INST_INACTIVE_ID },
+      body: { fullName: 'Blocked Edit' },
     });
-    assert.equal(badReassign.status, 400);
+    assert.equal(patchRes.status, 403);
 
-    // Reassign to second active institute -> bumps tokenVersion & invalidates old cookie!
-    const reassigned = await requestJson(`/api/super-admin/tpos/${tpoId}`, {
-      method: 'PATCH',
-      headers: { Cookie: `interora_sa_session=${saToken}` },
-      body: {
-        fullName: 'Meera Iyer-Patel',
-        instituteId: INST_ACTIVE_2_ID,
-      },
-    });
-    assert.equal(reassigned.status, 200);
-    assert.equal(reassigned.body.data.instituteId, INST_ACTIVE_2_ID);
-    assert.equal(mockProfiles.get(tpoId)!.tokenVersion, 1);
-
-    const oldSessionAfterReassign = await requestJson('/api/auth/me', {
-      headers: { Cookie: cookieHeader },
-    });
-    assert.equal(oldSessionAfterReassign.status, 401);
-
-    // Deactivate TPO -> bumps tokenVersion and blocks regular login
-    const deactivated = await requestJson(`/api/super-admin/tpos/${tpoId}/status`, {
+    const statusRes = await requestJson(`/api/super-admin/tpos/${tpoId}/status`, {
       method: 'PATCH',
       headers: { Cookie: `interora_sa_session=${saToken}` },
       body: { status: 'inactive' },
     });
-    assert.equal(deactivated.status, 200);
-    assert.equal(deactivated.body.data.accountStatus, 'inactive');
-    assert.equal(mockProfiles.get(tpoId)!.tokenVersion, 2);
+    assert.equal(statusRes.status, 403);
 
-    const loginWhenInactive = await requestJson('/api/auth/login', {
-      method: 'POST',
-      body: { email: 'meera.tpo@iitmain.edu', password: VALID_TPO_PASSWORD },
-    });
-    assert.equal(loginWhenInactive.status, 401);
-
-    // Reactivate TPO
-    const reactivated = await requestJson(`/api/super-admin/tpos/${tpoId}/status`, {
-      method: 'PATCH',
-      headers: { Cookie: `interora_sa_session=${saToken}` },
-      body: { status: 'active' },
-    });
-    assert.equal(reactivated.status, 200);
-    assert.equal(reactivated.body.data.accountStatus, 'active');
+    // Existing TPO remains untouched and active
+    assert.equal(mockProfiles.get(tpoId)!.accountStatus, 'active');
+    assert.equal(mockProfiles.get(tpoId)!.fullName, 'Meera Iyer');
 
     // Hard delete blocked
     const delRes = await requestJson(`/api/super-admin/tpos/${tpoId}`, {
@@ -767,11 +647,6 @@ describe('Stage 4A — Super Admin Institute-Scoped TPO Management', () => {
       headers: { Cookie: `interora_sa_session=${saToken}` },
     });
     assert.equal(delRes.status, 404);
-
-    assert.deepEqual(
-      auditLogs.map((a) => a.action),
-      ['TPO_CREATED', 'TPO_UPDATED', 'TPO_DEACTIVATED', 'TPO_ACTIVATED']
-    );
   });
 
   it('6. Public /api/auth/register rejects TPO self-registration and DB constraint blocks unassigned TPO', async () => {

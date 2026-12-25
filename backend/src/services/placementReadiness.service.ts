@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import prisma from './prisma.service';
 import { AppError } from '../middleware/errorHandler';
+import { assertAdminSameInstituteByStudent, resolveCallerActiveInstituteId } from '../utils/instituteScope';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types & Interfaces
@@ -9,6 +10,7 @@ import { AppError } from '../middleware/errorHandler';
 export interface UserContext {
   id: string;
   role: string;
+  instituteId?: string | null;
 }
 
 export interface PlacementReadinessFilters {
@@ -76,6 +78,11 @@ const SNAPSHOT_DETAIL_SELECT = {
  */
 export async function verifyStudentAccess(studentId: string, user: UserContext): Promise<void> {
   if (user.role === 'admin') {
+    await assertAdminSameInstituteByStudent(
+      user,
+      studentId,
+      'You are not authorized to access placement readiness from another institute.'
+    );
     return;
   }
 
@@ -519,7 +526,13 @@ export async function listPlacementReadinessSnapshots(
     where.student = {
       assignments: { some: { industryMentorId: user.id } },
     };
-  } else if (user.role !== 'admin') {
+  } else if (user.role === 'admin') {
+    const callerInstituteId = await resolveCallerActiveInstituteId(user);
+    (where as Record<string, any>).student = {
+      ...(typeof where.student === 'object' && where.student !== null ? (where.student as Record<string, any>) : {}),
+      department: { instituteId: callerInstituteId },
+    };
+  } else {
     throw new AppError(403, 'You do not have permission to view placement readiness snapshots.');
   }
 
@@ -669,12 +682,18 @@ export async function deletePlacementReadiness(id: string, user: UserContext) {
 
   const existing = await prisma.placementReadinessSnapshot.findUnique({
     where: { id },
-    select: { id: true },
+    select: { id: true, studentId: true },
   });
 
   if (!existing) {
     throw new AppError(404, 'Placement readiness snapshot not found.');
   }
+
+  await assertAdminSameInstituteByStudent(
+    user,
+    existing.studentId,
+    'You are not authorized to delete placement readiness snapshots from another institute.'
+  );
 
   return prisma.placementReadinessSnapshot.delete({
     where: { id },

@@ -147,6 +147,7 @@ export async function createAssignmentController(
     const assignment = await assignmentService.createAssignment(parsed.data, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof assignment> = {
@@ -198,6 +199,7 @@ export async function listAssignmentsController(
       {
         id: req.user.id,
         role: req.user.role,
+        instituteId: req.user.instituteId ?? null,
       }
     );
 
@@ -229,6 +231,7 @@ export async function getAssignmentByIdController(
     const assignment = await assignmentService.getAssignmentById(id, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof assignment> = {
@@ -270,6 +273,7 @@ export async function updateAssignmentController(
     const updated = await assignmentService.updateAssignment(id, parsed.data, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof updated> = {
@@ -315,6 +319,7 @@ export async function updateAssignmentStatusController(
       {
         id: req.user.id,
         role: req.user.role,
+        instituteId: req.user.instituteId ?? null,
       }
     );
 
@@ -347,6 +352,7 @@ export async function deleteAssignmentController(
     const result = await assignmentService.deleteAssignment(id, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof result> = {

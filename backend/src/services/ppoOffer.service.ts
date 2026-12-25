@@ -1,6 +1,11 @@
 import { Prisma, PPOStatus, AdminApprovalStatus, StudentResponseStatus } from '@prisma/client';
 import prisma from './prisma.service';
 import { AppError } from '../middleware/errorHandler';
+import {
+  assertAdminSameInstituteByAssignment,
+  assertAdminSameInstituteByStudent,
+  resolveCallerActiveInstituteId,
+} from '../utils/instituteScope';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types & Interfaces
@@ -9,6 +14,7 @@ import { AppError } from '../middleware/errorHandler';
 export interface UserContext {
   id: string;
   role: string;
+  instituteId?: string | null;
 }
 
 export interface CreatePPOOfferInput {
@@ -161,7 +167,14 @@ export async function verifyPPOOfferReadAccess(
   },
   user: UserContext
 ): Promise<void> {
-  if (user.role === 'admin') return;
+  if (user.role === 'admin') {
+    await assertAdminSameInstituteByStudent(
+      user,
+      offer.studentId,
+      'You are not authorized to view PPO offers from another institute.'
+    );
+    return;
+  }
 
   if (user.role === 'student') {
     if (offer.studentId !== user.id) {
@@ -239,7 +252,13 @@ export async function listPPOOffers(
     }
   } else if (user.role === 'mentor') {
     where.assignment = { industryMentorId: user.id };
-  } else if (user.role !== 'admin') {
+  } else if (user.role === 'admin') {
+    const callerInstituteId = await resolveCallerActiveInstituteId(user);
+    (where as Record<string, any>).student = {
+      ...(typeof where.student === 'object' && where.student !== null ? (where.student as Record<string, any>) : {}),
+      department: { instituteId: callerInstituteId },
+    };
+  } else {
     throw new AppError(403, 'You do not have permission to view PPO offers.');
   }
 
@@ -321,9 +340,16 @@ export async function createPPOOffer(
     throw new AppError(404, 'Internship assignment not found.');
   }
 
-  // 2. Validate company ownership
+  // 2. Validate company ownership / admin institute scope
   if (user.role === 'company' && assignment.companyId !== user.id) {
     throw new AppError(403, 'You can only issue PPO offers for internship assignments hosted by your company.');
+  }
+  if (user.role === 'admin') {
+    await assertAdminSameInstituteByAssignment(
+      user,
+      assignment.id,
+      'You are not authorized to create PPO offers for another institute.'
+    );
   }
 
   // 3. Ensure student relationship consistency
@@ -380,14 +406,15 @@ export async function updatePPOOffer(
   input: UpdatePPOOfferInput,
   user: UserContext
 ) {
-  if (user.role === 'student') {
-    throw new AppError(403, 'Students cannot edit PPO offer terms. Use the response endpoint instead.');
+  if (user.role !== 'company' && user.role !== 'admin') {
+    throw new AppError(403, 'Only issuing companies and administrators can update PPO offers.');
   }
 
   const offer = await prisma.pPOOffer.findUnique({
     where: { id },
     select: {
       id: true,
+      studentId: true,
       companyId: true,
       status: true,
       adminApprovalStatus: true,
@@ -401,6 +428,13 @@ export async function updatePPOOffer(
 
   if (user.role === 'company' && offer.companyId !== user.id) {
     throw new AppError(403, 'You can only update PPO offers created by your company.');
+  }
+  if (user.role === 'admin') {
+    await assertAdminSameInstituteByStudent(
+      user,
+      offer.studentId,
+      'You are not authorized to update or approve PPO offers from another institute.'
+    );
   }
 
   const data: Prisma.PPOOfferUpdateInput = {};
@@ -532,6 +566,7 @@ export async function deletePPOOffer(id: string, user: UserContext) {
     where: { id },
     select: {
       id: true,
+      studentId: true,
       companyId: true,
       status: true,
       positionTitle: true,
@@ -543,6 +578,11 @@ export async function deletePPOOffer(id: string, user: UserContext) {
   }
 
   if (user.role === 'admin') {
+    await assertAdminSameInstituteByStudent(
+      user,
+      offer.studentId,
+      'You are not authorized to delete PPO offers from another institute.'
+    );
     return prisma.pPOOffer.delete({
       where: { id },
       select: { id: true, positionTitle: true },

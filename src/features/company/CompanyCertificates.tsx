@@ -8,13 +8,6 @@ import {
   issueCompanyCertificateBackend,
   fetchCompanyInternsBackend
 } from '@/services/api/backendService';
-import { 
-  mockFacultyStudents,
-  mockCompanyApplications,
-  mockCompanyEvaluations,
-  mockCompanyPPOs,
-  mockCompanyCertificates
-} from '../faculty/mockData';
 import type { 
   CompanyCertificateData,
   CertificateStatus
@@ -23,6 +16,7 @@ import { APP_INFO } from '@/constants';
 
 export const CompanyCertificates: React.FC = () => {
   const [certificates, setCertificates] = useState<CompanyCertificateData[]>([]);
+  const [interns, setInterns] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
@@ -38,10 +32,12 @@ export const CompanyCertificates: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const [backendCerts, interns] = await Promise.all([
+      const [backendCerts, backendInterns] = await Promise.all([
         fetchCompanyCertificatesBackend(),
         fetchCompanyInternsBackend(),
       ]);
+
+      setInterns(backendInterns || []);
 
       if (backendCerts && backendCerts.length > 0) {
         const mapped: CompanyCertificateData[] = backendCerts.map((c: any) => ({
@@ -56,12 +52,13 @@ export const CompanyCertificates: React.FC = () => {
         }));
         setCertificates(mapped);
       } else {
-        setCertificates(mockCompanyCertificates);
+        setCertificates([]);
       }
     } catch (err: any) {
       console.error('[CompanyCertificates] Error loading certificates:', err);
       setError('Failed to load certificates from backend.');
-      setCertificates(mockCompanyCertificates);
+      setCertificates([]);
+      setInterns([]);
     } finally {
       setLoading(false);
     }
@@ -71,39 +68,37 @@ export const CompanyCertificates: React.FC = () => {
     loadData();
   }, [loadData]);
 
-  // Compile full certificate eligibility list
+  // Compile certificate list strictly from backend interns and certificates
   const certList = useMemo(() => {
-    return mockFacultyStudents.map(student => {
-      // Find internship ID from accepted applications
-      const application = mockCompanyApplications?.find(a => a.studentId === student.id && a.applicationStatus === 'Selected');
-      const internshipId = application?.internshipId || 'int-1';
-      
-      const finalEval = mockCompanyEvaluations.find(e => e.internId === student.id && e.evaluationType === 'Final Evaluation');
-      const ppo = mockCompanyPPOs.find(p => p.internId === student.id);
-      const existingCert = certificates.find(c => c.internId === student.id);
-
-      const isInternshipCompleted = student.internshipStatus === 'Completed' || finalEval?.status === 'Verified';
-      const isEvalCompleted = finalEval && (finalEval.status === 'Verified' || finalEval.crossVerified);
+    return interns.map(student => {
+      const studentId = student.studentId || student.id;
+      const internshipId = student.internshipId || '';
+      const existingCert = certificates.find(c => c.internId === studentId);
+      const isInternshipCompleted = student.internshipStatus === 'Completed' || student.status === 'completed';
 
       let derivedStatus: CertificateStatus | 'Not Eligible' = 'Not Eligible';
-      
       if (existingCert) {
         derivedStatus = existingCert.status;
-      } else if (isInternshipCompleted && isEvalCompleted) {
+      } else if (isInternshipCompleted) {
         derivedStatus = 'Eligible';
       }
 
       return {
-        student,
+        student: {
+          ...student,
+          id: studentId,
+          studentName: student.studentName || student.fullName || student.profile?.fullName || 'Intern',
+          role: student.role || student.internshipTitle || 'Intern',
+        },
         internshipId,
-        finalEval,
-        ppo,
+        finalEval: undefined as any,
+        ppo: undefined as any,
         existingCert,
         derivedStatus,
-        assignmentId: existingCert?.applicationId || 'mock-assign-id'
+        assignmentId: student.assignmentId || existingCert?.applicationId || ''
       };
     }).filter(item => item.derivedStatus !== 'Not Eligible');
-  }, [certificates]);
+  }, [certificates, interns]);
 
   // Apply Search and Filters
   const filteredList = useMemo(() => {
@@ -259,7 +254,7 @@ export const CompanyCertificates: React.FC = () => {
 
           <div className="w-full flex items-end justify-between px-12 pb-6 border-t border-slate-100 pt-8">
             <div className="text-left">
-              <div className="font-serif font-bold text-slate-900">TechCorp Industry Lead</div>
+              <div className="font-serif font-bold text-slate-900">Authorized Company Signatory</div>
               <div className="text-xs text-slate-500">Authorized Signatory</div>
               <div className="text-xs text-slate-400 mt-1">Issued: {data.existingCert?.issueDate || 'Pending'}</div>
             </div>

@@ -1,6 +1,7 @@
 import { Prisma, EvaluationType, EvaluationStatus, AppRole } from '@prisma/client';
 import prisma from './prisma.service';
 import { AppError } from '../middleware/errorHandler';
+import { assertAdminSameInstituteByAssignment, resolveCallerActiveInstituteId } from '../utils/instituteScope';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types & Interfaces
@@ -58,6 +59,7 @@ export interface EvaluationFilters {
 export interface UserContext {
   id: string;
   role: string;
+  instituteId?: string | null;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -204,7 +206,13 @@ export async function listEvaluations(
     ];
   } else if (user.role === 'mentor') {
     assignmentWhere.industryMentorId = user.id;
-  } else if (user.role !== 'admin') {
+  } else if (user.role === 'admin') {
+    const callerInstituteId = await resolveCallerActiveInstituteId(user);
+    (where as Record<string, any>).assignment = {
+      ...(typeof where.assignment === 'object' && where.assignment !== null ? (where.assignment as Record<string, any>) : {}),
+      student: { department: { instituteId: callerInstituteId } },
+    };
+  } else {
     throw new AppError(403, 'You do not have permission to view evaluations.');
   }
 
@@ -329,6 +337,10 @@ export async function getEvaluationById(id: string, user: UserContext) {
     throw new AppError(403, 'You are not authorized to view this evaluation.');
   }
 
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, assignment.id);
+  }
+
   return evaluation;
 }
 
@@ -381,6 +393,10 @@ export async function createEvaluation(
       403,
       'You are not authorized to evaluate this assignment.'
     );
+  }
+
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, assignment.id);
   }
 
   if (assignment.status === 'terminated' || assignment.status === 'suspended') {
@@ -467,11 +483,19 @@ export async function updateEvaluation(
     throw new AppError(403, 'You are not authorized to update this evaluation.');
   }
 
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, evaluation.assignmentId);
+  }
+
   if (evaluation.status === 'verified' && !isAdmin) {
     throw new AppError(
       409,
       'Cannot update an evaluation that has already been verified.'
     );
+  }
+
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, evaluation.assignmentId);
   }
 
   const data: Prisma.EvaluationUpdateInput = {};
@@ -587,6 +611,10 @@ export async function updateEvaluationStatus(
     );
   }
 
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, evaluation.assignmentId);
+  }
+
   const data: Prisma.EvaluationUpdateInput = {
     status: input.status,
   };
@@ -598,6 +626,10 @@ export async function updateEvaluationStatus(
         'Only faculty mentors or administrators can verify an evaluation.'
       );
     }
+
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, evaluation.assignmentId);
+  }
     data.crossVerified = true;
     data.crossVerifiedAt = new Date();
     data.crossVerifiedBy = { connect: { id: user.id } };
@@ -611,6 +643,10 @@ export async function updateEvaluationStatus(
         'Only faculty mentors or administrators can request corrections.'
       );
     }
+
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, evaluation.assignmentId);
+  }
     data.crossVerified = false;
     data.crossVerifiedAt = null;
     data.crossVerifiedBy = { disconnect: true };
@@ -653,6 +689,10 @@ export async function deleteEvaluation(id: string, user: UserContext) {
 
   if (!isEvaluator && !isAdmin) {
     throw new AppError(403, 'You are not authorized to delete this evaluation.');
+  }
+
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, evaluation.assignmentId);
   }
 
   if (evaluation.status === 'verified' || evaluation.status === 'submitted' || evaluation.status === 'pending_verification') {

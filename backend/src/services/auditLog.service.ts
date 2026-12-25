@@ -12,6 +12,7 @@ export interface CreateAuditLogInput {
   action: string;
   entityType: string;
   entityId?: string | null;
+  instituteId?: string | null;
   details?: Record<string, unknown> | Prisma.InputJsonValue | null;
   ipAddress?: string | null;
 }
@@ -168,6 +169,7 @@ export async function createAuditLog(input: CreateAuditLogInput) {
       action,
       entityType,
       entityId,
+      instituteId: input.instituteId ?? null,
       details: sanitizedDetails,
       ipAddress: cleanIp,
     },

@@ -7,7 +7,6 @@ import {
   getCurrentUserBackend,
   type StudentApplicationRecord,
 } from '@/services/api/backendService';
-import { mockCompanyApplications } from '../faculty/mockData';
 
 export const ApplicantManagement: React.FC = () => {
   const [applicants, setApplicants] = useState<StudentApplicationRecord[]>([]);
@@ -232,14 +231,8 @@ export const ApplicantManagement: React.FC = () => {
             </div>
             
             {(() => {
-              // Find the mock application data or use database data for allocator score and faculty rating
-              const mockData = mockCompanyApplications.find(a => 
-                (a.studentId === selectedApp.studentId && a.internshipId === selectedApp.internshipId) ||
-                a.id === selectedApp.id
-              );
-              
-              const allocatorScore = selectedApp.allocatorMatchScore ?? mockData?.allocatorMatchScore;
-              const facultyRating = selectedApp.facultyRating ?? mockData?.facultyRating;
+              const allocatorScore = selectedApp.allocatorMatchScore;
+              const facultyRating = selectedApp.facultyRating;
 
               if (allocatorScore === undefined && facultyRating === undefined) return null;
               

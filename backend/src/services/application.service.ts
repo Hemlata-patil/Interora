@@ -1,6 +1,7 @@
 import { Prisma, ApplicationStatus } from '@prisma/client';
 import prisma from './prisma.service';
 import { AppError } from '../middleware/errorHandler';
+import { assertSameInstitute, requireActiveInstituteId } from '../middleware/auth.middleware';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types & Interfaces
@@ -20,6 +21,7 @@ export interface UpdateApplicationStatusInput {
 export interface UserContext {
   id: string;
   role: string;
+  instituteId?: string | null;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -82,6 +84,7 @@ const APPLICATION_DETAIL_SELECT = {
           id: true,
           code: true,
           name: true,
+          instituteId: true,
         },
       },
       profile: {
@@ -333,6 +336,12 @@ export async function getApplicationById(id: string, user: UserContext) {
   }
 
   if (user.role === 'admin') {
+    const callerInstituteId = await requireActiveInstituteId(user as any);
+    assertSameInstitute(
+      callerInstituteId,
+      application.student.department.instituteId,
+      'You are not authorized to view applications from another institute.'
+    );
     return application;
   }
 
@@ -369,8 +378,21 @@ export async function getPostingApplications(postingId: string, user: UserContex
     );
   }
 
+  let whereClause: Record<string, unknown> = { internshipId: postingId };
+  if (user.role === 'admin') {
+    const callerInstituteId = await requireActiveInstituteId(user as any);
+    whereClause = {
+      internshipId: postingId,
+      student: {
+        department: {
+          instituteId: callerInstituteId,
+        },
+      },
+    };
+  }
+
   return prisma.studentApplication.findMany({
-    where: { internshipId: postingId },
+    where: whereClause as any,
     orderBy: { appliedAt: 'desc' },
     select: {
       id: true,

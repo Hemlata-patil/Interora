@@ -1,6 +1,7 @@
 import { Prisma, AssignmentStatus } from '@prisma/client';
 import prisma from './prisma.service';
 import { AppError } from '../middleware/errorHandler';
+import { assertSameInstitute, requireActiveInstituteId } from '../middleware/auth.middleware';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types & Interfaces
@@ -41,6 +42,7 @@ export interface AssignmentFilters {
 export interface UserContext {
   id: string;
   role: string;
+  instituteId?: string | null;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -78,6 +80,7 @@ const ASSIGNMENT_DETAIL_SELECT = {
           id: true,
           code: true,
           name: true,
+          instituteId: true,
         },
       },
       profile: {
@@ -451,6 +454,15 @@ export async function getAssignmentById(id: string, user: UserContext) {
 
   if (isMentor && assignment.industryMentorId !== user.id) {
     throw new AppError(403, 'You are not authorized to view this assignment.');
+  }
+
+  if (isAdmin) {
+    const callerInstituteId = await requireActiveInstituteId(user as any);
+    assertSameInstitute(
+      callerInstituteId,
+      assignment.student.department.instituteId,
+      'You are not authorized to view assignments from another institute.'
+    );
   }
 
   if (!isStudent && !isCompany && !isFaculty && !isMentor && !isAdmin) {

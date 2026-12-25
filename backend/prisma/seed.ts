@@ -59,8 +59,7 @@ export async function main(): Promise<SeedSummary> {
   console.log('[Seed] Password hash generated with bcrypt (12 rounds).');
 
   // 2. Demo Institute + Baseline Departments (CSE, IT, ECE)
-  // Uses findFirst({ instituteId, code }) so seed stays compatible both before
-  // and after Stage 4B-2D replaces global Department.code @unique with @@unique([instituteId, code]).
+  // Scoped by @@unique([instituteId, code]) via findFirst({ instituteId, code }).
   const demoInstitute = await prisma.institute.upsert({
     where: { code: 'INTERORA-DEMO' },
     update: {},

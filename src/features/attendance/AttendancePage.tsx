@@ -1,9 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { PageHeader, Card, Badge, Button, Alert, EmptyState } from '@/components';
-import {
-  calculateAttendanceMetrics,
-  type AttendanceRecord,
-} from './data/mockAttendance';
+import type { AttendanceRecord } from './data/mockAttendance';
+import { calculateAttendanceMetrics } from './utils/attendanceMetrics';
 import { AttendanceSummary } from './components/AttendanceSummary';
 import { AttendanceCalendar } from './components/AttendanceCalendar';
 import { AttendanceHistory } from './components/AttendanceHistory';

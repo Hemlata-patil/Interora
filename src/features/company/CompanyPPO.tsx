@@ -6,17 +6,10 @@ import {
 } from 'lucide-react';
 import { 
   fetchCompanyPPOsBackend,
+  fetchCompanyInternsBackend,
   createCompanyPPOBackend,
   updateCompanyPPOBackend 
 } from '@/services/api/backendService';
-import { 
-  mockFacultyStudents,
-  mockCompanyTasks,
-  mockCompanyMilestones,
-  mockCompanyEvaluations,
-  mockCompanyPPOs,
-  mockCompanyApplications
-} from '../faculty/mockData';
 import type { 
   SharedStudentData,
   CompanyPPOData,
@@ -25,6 +18,7 @@ import type {
 
 export const CompanyPPO: React.FC = () => {
   const [ppos, setPpos] = useState<CompanyPPOData[]>([]);
+  const [interns, setInterns] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
@@ -41,7 +35,12 @@ export const CompanyPPO: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const backendPPOs = await fetchCompanyPPOsBackend();
+      const [backendPPOs, backendInterns] = await Promise.all([
+        fetchCompanyPPOsBackend(),
+        fetchCompanyInternsBackend(),
+      ]);
+      setInterns(backendInterns || []);
+
       if (backendPPOs && backendPPOs.length > 0) {
         const mapped: CompanyPPOData[] = backendPPOs.map((p: any) => {
           let status: ConversionStatus = 'Draft';
@@ -64,9 +63,9 @@ export const CompanyPPO: React.FC = () => {
             jobRole: comp.jobRole || 'Full-Time Engineer',
             department: comp.department || 'Engineering',
             employmentType: comp.employmentType || 'Full-time',
-            ctc: p.ctcAnnualLpa ? `₹${p.ctcAnnualLpa} LPA` : comp.ctc || '₹8,50,000 LPA',
+            ctc: p.ctcAnnualLpa ? `₹${p.ctcAnnualLpa} LPA` : comp.ctc || '—',
             joiningDate: comp.joiningDate || '',
-            location: comp.location || 'Bangalore, India',
+            location: comp.location || '—',
             offerValidUntil: p.offerValidUntil ? new Date(p.offerValidUntil).toISOString().split('T')[0] : '',
             remarks: p.remarks || '',
             internalNote: comp.internalNote || '',
@@ -76,12 +75,13 @@ export const CompanyPPO: React.FC = () => {
         });
         setPpos(mapped);
       } else {
-        setPpos(mockCompanyPPOs);
+        setPpos([]);
       }
     } catch (err: any) {
       console.error('[CompanyPPO] Error loading PPOs:', err);
       setError('Failed to load PPO data.');
-      setPpos(mockCompanyPPOs);
+      setPpos([]);
+      setInterns([]);
     } finally {
       setLoading(false);
     }
@@ -91,24 +91,12 @@ export const CompanyPPO: React.FC = () => {
     loadData();
   }, [loadData]);
 
-  // Compile full intern eligibility list
+  // Compile intern eligibility list strictly from backend data
   const internList = useMemo(() => {
-    return mockFacultyStudents.map(student => {
-      // Find internship ID from accepted applications
-      const application = mockCompanyApplications?.find(a => a.studentId === student.id && a.applicationStatus === 'Selected');
-      const internshipId = application?.internshipId || 'int-1';
-      
-      const tasks = mockCompanyTasks.filter(t => t.internId === student.id && t.internshipId === internshipId);
-      const approvedTasks = tasks.filter(t => t.taskStatus === 'Approved').length;
-      const tasksCompleted = tasks.length > 0 ? (approvedTasks / tasks.length) * 100 : 0;
-      
-      const milestones = mockCompanyMilestones.filter(m => m.internId === student.id && m.internshipId === internshipId);
-      const completedMilestones = milestones.filter(m => m.status === 'Completed').length;
-      const milestonesCompleted = milestones.length > 0 ? (completedMilestones / milestones.length) * 100 : 0;
-
-      const finalEval = mockCompanyEvaluations.find(e => e.internId === student.id && e.evaluationType === 'Final Evaluation');
-      
-      const existingPpo = ppos.find(p => p.internId === student.id);
+    return interns.map(student => {
+      const studentId = student.studentId || student.id;
+      const internshipId = student.internshipId || '';
+      const existingPpo = ppos.find(p => p.internId === studentId);
 
       let derivedStatus: ConversionStatus = 'Not Evaluated';
       let eligibilityReason = 'Awaiting Final Evaluation';
@@ -116,31 +104,28 @@ export const CompanyPPO: React.FC = () => {
       if (existingPpo) {
         derivedStatus = existingPpo.status;
         eligibilityReason = 'PPO Decision Made';
-      } else if (finalEval) {
-        if (finalEval.status === 'Verified') {
-          derivedStatus = 'Eligible';
-          eligibilityReason = 'All requirements met';
-        } else if (finalEval.status === 'Pending Faculty Verification') {
-          derivedStatus = 'Not Eligible';
-          eligibilityReason = 'Final evaluation is awaiting Faculty verification.';
-        } else if (finalEval.status === 'Correction Required') {
-          derivedStatus = 'Not Eligible';
-          eligibilityReason = 'Final evaluation requires correction and re-verification.';
-        }
+      } else if (student.internshipStatus === 'Completed' || student.status === 'completed') {
+        derivedStatus = 'Eligible';
+        eligibilityReason = 'Internship completed';
       }
 
       return {
-        student,
+        student: {
+          ...student,
+          id: studentId,
+          studentName: student.studentName || student.fullName || student.profile?.fullName || 'Intern',
+          role: student.role || student.internshipTitle || 'Intern',
+        } as SharedStudentData,
         internshipId,
-        tasksCompleted,
-        milestonesCompleted,
-        finalEval,
+        tasksCompleted: 0,
+        milestonesCompleted: 0,
+        finalEval: undefined as any,
         existingPpo,
         derivedStatus,
         eligibilityReason
       };
     });
-  }, [ppos]);
+  }, [ppos, interns]);
 
   // Metrics
   const eligibleCount = internList.filter(i => i.derivedStatus === 'Eligible').length;

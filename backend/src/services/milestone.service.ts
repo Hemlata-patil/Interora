@@ -1,6 +1,7 @@
 import { Prisma, MilestoneStatus } from '@prisma/client';
 import prisma from './prisma.service';
 import { AppError } from '../middleware/errorHandler';
+import { assertAdminSameInstituteByAssignment, resolveCallerActiveInstituteId } from '../utils/instituteScope';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types & Interfaces
@@ -38,6 +39,7 @@ export interface MilestoneFilters {
 export interface UserContext {
   id: string;
   role: string;
+  instituteId?: string | null;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -152,7 +154,13 @@ export async function listMilestones(filters: MilestoneFilters, user: UserContex
     assignmentWhere.facultyMentorId = user.id;
   } else if (user.role === 'mentor') {
     assignmentWhere.industryMentorId = user.id;
-  } else if (user.role !== 'admin') {
+  } else if (user.role === 'admin') {
+    const callerInstituteId = await resolveCallerActiveInstituteId(user);
+    (where as Record<string, any>).assignment = {
+      ...(typeof where.assignment === 'object' && where.assignment !== null ? (where.assignment as Record<string, any>) : {}),
+      student: { department: { instituteId: callerInstituteId } },
+    };
+  } else {
     throw new AppError(403, 'You do not have permission to view milestones.');
   }
 
@@ -275,6 +283,10 @@ export async function getMilestoneById(id: string, user: UserContext) {
     throw new AppError(403, 'You are not authorized to view this milestone.');
   }
 
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, assignment.id);
+  }
+
   return milestone;
 }
 
@@ -312,6 +324,10 @@ export async function createMilestone(input: CreateMilestoneInput, user: UserCon
       403,
       'You are not authorized to create milestones for this assignment.'
     );
+  }
+
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, assignment.id);
   }
 
   if (assignment.status === 'terminated' || assignment.status === 'completed') {
@@ -416,6 +432,10 @@ export async function updateMilestone(
     throw new AppError(403, 'You are not authorized to update this milestone.');
   }
 
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, milestone.assignmentId);
+  }
+
   const data: Prisma.MilestoneUpdateInput = {};
 
   if (input.title !== undefined) data.title = input.title.trim();
@@ -485,6 +505,10 @@ export async function updateMilestoneStatus(
     throw new AppError(403, 'You are not authorized to modify this milestone status.');
   }
 
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, milestone.assignmentId);
+  }
+
   // Student permission constraint: only allowed to advance from pending to in_progress
   if (isStudent && !isCompany && !isFaculty && !isMentor && !isAdmin) {
     if (input.status !== 'in_progress') {
@@ -548,6 +572,10 @@ export async function deleteMilestone(id: string, user: UserContext) {
 
   if (!isCompany && !isFaculty && !isAdmin) {
     throw new AppError(403, 'You are not authorized to delete this milestone.');
+  }
+
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, milestone.assignmentId);
   }
 
   if (milestone.status === 'completed' || milestone.verifiedById) {

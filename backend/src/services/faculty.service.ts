@@ -1,5 +1,9 @@
 import prisma from './prisma.service';
 import { AppError } from '../middleware/errorHandler';
+import {
+  assertAdminSameInstituteByStudent,
+  resolveCallerActiveInstituteId,
+} from '../utils/instituteScope';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -78,8 +82,11 @@ export async function getFacultyDashboardMetrics(
   let studentIds: string[] = [];
 
   if (userRole === 'admin') {
-    // Admin view: aggregate across all student assignments
+    const callerInstituteId = await resolveCallerActiveInstituteId({ id: facultyUserId, role: userRole });
     const allAssignments = await prisma.facultyStudentAssignment.findMany({
+      where: {
+        student: { department: { instituteId: callerInstituteId } },
+      },
       select: { studentId: true },
     });
     studentIds = Array.from(new Set(allAssignments.map((a) => a.studentId)));
@@ -149,10 +156,14 @@ export async function getAssignedStudents(
   facultyUserId: string,
   userRole: string
 ): Promise<FacultyAssignedStudentRecord[]> {
-  const whereClause = userRole === 'admin' ? {} : { facultyId: facultyUserId };
+  let whereClause: Record<string, unknown> = { facultyId: facultyUserId };
+  if (userRole === 'admin') {
+    const callerInstituteId = await resolveCallerActiveInstituteId({ id: facultyUserId, role: userRole });
+    whereClause = { student: { department: { instituteId: callerInstituteId } } };
+  }
 
   const assignments = await prisma.facultyStudentAssignment.findMany({
-    where: whereClause,
+    where: whereClause as any,
     include: {
       student: {
         include: {
@@ -235,10 +246,14 @@ export async function getFacultyAttendanceMonitoring(
   facultyUserId: string,
   userRole: string
 ): Promise<FacultyStudentAttendanceRecord[]> {
-  const whereClause = userRole === 'admin' ? {} : { facultyId: facultyUserId };
+  let whereClause: Record<string, unknown> = { facultyId: facultyUserId };
+  if (userRole === 'admin') {
+    const callerInstituteId = await resolveCallerActiveInstituteId({ id: facultyUserId, role: userRole });
+    whereClause = { student: { department: { instituteId: callerInstituteId } } };
+  }
 
   const assignments = await prisma.facultyStudentAssignment.findMany({
-    where: whereClause,
+    where: whereClause as any,
     include: {
       student: {
         include: {
@@ -374,7 +389,14 @@ async function verifyFacultyStudentAssignment(
   userRole: string,
   studentId: string
 ): Promise<void> {
-  if (userRole === 'admin') return;
+  if (userRole === 'admin') {
+    await assertAdminSameInstituteByStudent(
+      { id: facultyUserId, role: userRole },
+      studentId,
+      'You are not authorized to access students from another institute.'
+    );
+    return;
+  }
 
   const assignment = await prisma.facultyStudentAssignment.findUnique({
     where: {
@@ -514,7 +536,11 @@ export async function getFacultyApplications(
   userRole: string
 ): Promise<FacultyApplicationRecord[]> {
   if (userRole === 'admin') {
+    const callerInstituteId = await resolveCallerActiveInstituteId({ id: facultyUserId, role: userRole });
     const apps = await prisma.studentApplication.findMany({
+      where: {
+        student: { department: { instituteId: callerInstituteId } },
+      },
       include: {
         student: {
           include: {

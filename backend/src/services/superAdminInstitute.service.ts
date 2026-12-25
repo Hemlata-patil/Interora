@@ -1,4 +1,5 @@
-import { InstituteStatus, Prisma } from '@prisma/client';
+import bcrypt from 'bcryptjs';
+import { AccountStatus, AppRole, InstituteStatus, Prisma } from '@prisma/client';
 import prisma, { isDatabaseConnectionError, withDbRetry } from './prisma.service';
 import { createAuditLog } from './auditLog.service';
 import { AppError } from '../middleware/errorHandler';
@@ -6,6 +7,7 @@ import type { AuthenticatedSuperAdmin, PaginationMeta } from '../types';
 import type {
   CreateInstituteInput,
   ListInstitutesQueryInput,
+  ReplaceInstituteDeanInput,
   UpdateInstituteInput,
 } from '../validators/superAdmin.validators';
 
@@ -18,6 +20,29 @@ import type {
 // - Prevents hard deletion (lifecycle managed strictly via active/inactive).
 // - Records sanitized audit logs via auditLog.service.ts.
 // ─────────────────────────────────────────────────────────────────────────────
+
+const BCRYPT_ROUNDS = 12;
+
+const DEAN_SUMMARY_SELECT = {
+  id: true,
+  fullName: true,
+  email: true,
+  phone: true,
+  accountStatus: true,
+  tokenVersion: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
+
+export interface SafeDeanSummary {
+  id: string;
+  fullName: string;
+  email: string;
+  phone: string | null;
+  accountStatus: AccountStatus;
+  createdAt: Date;
+  updatedAt: Date;
+}
 
 const INSTITUTE_SELECT = {
   id: true,
@@ -33,7 +58,21 @@ const INSTITUTE_SELECT = {
   createdById: true,
   createdAt: true,
   updatedAt: true,
-} as const;
+  profiles: {
+    where: { role: AppRole.dean },
+    orderBy: [{ accountStatus: 'asc' }, { updatedAt: 'desc' }],
+    take: 1,
+    select: {
+      id: true,
+      fullName: true,
+      email: true,
+      phone: true,
+      accountStatus: true,
+      createdAt: true,
+      updatedAt: true,
+    },
+  },
+} satisfies Prisma.InstituteSelect;
 
 export interface InstituteRecord {
   id: string;
@@ -49,6 +88,13 @@ export interface InstituteRecord {
   createdById: string | null;
   createdAt: Date;
   updatedAt: Date;
+  dean?: SafeDeanSummary | null;
+}
+
+function toInstituteRecord(raw: any): InstituteRecord {
+  const { profiles, ...rest } = raw;
+  const dean = Array.isArray(profiles) && profiles.length > 0 ? profiles[0] : null;
+  return { ...rest, dean };
 }
 
 export interface PaginatedInstitutesResult {
@@ -70,6 +116,12 @@ function handleInstitutePersistenceError(err: unknown, fallbackMessage: string):
       const target = Array.isArray(err.meta?.target)
         ? err.meta.target.map(String)
         : [String(err.meta?.target ?? '')];
+      if (target.some((t) => t.toLowerCase().includes('email'))) {
+        throw new AppError(409, 'A user with this Dean email already exists.');
+      }
+      if (target.some((t) => t.toLowerCase().includes('one_active_dean'))) {
+        throw new AppError(409, 'This institute already has an active Dean.');
+      }
       if (target.some((t) => t.toLowerCase().includes('domain'))) {
         throw new AppError(409, 'An institute with this domain already exists.');
       }
@@ -144,7 +196,7 @@ export async function listInstitutes(
     );
 
     return {
-      items,
+      items: items.map(toInstituteRecord),
       meta: {
         total,
         page,
@@ -170,7 +222,7 @@ export async function getInstituteById(id: string): Promise<InstituteRecord> {
       throw new AppError(404, 'Institute not found.');
     }
 
-    return institute;
+    return toInstituteRecord(institute);
   } catch (err) {
     handleInstitutePersistenceError(err, 'Unable to load institute details.');
   }
@@ -207,8 +259,21 @@ export async function createInstitute(
       }
     }
 
-    const created = await withDbRetry(() =>
-      prisma.institute.create({
+    const deanEmail = input.dean.email.trim().toLowerCase();
+    const existingDeanEmail = await withDbRetry(() =>
+      prisma.profile.findUnique({
+        where: { email: deanEmail },
+        select: { id: true },
+      })
+    );
+    if (existingDeanEmail) {
+      throw new AppError(409, 'A user with this Dean email already exists.');
+    }
+
+    const deanPasswordHash = await bcrypt.hash(input.dean.password, BCRYPT_ROUNDS);
+
+    const created = await prisma.$transaction(async (tx) => {
+      const institute = await tx.institute.create({
         data: {
           code,
           name: input.name.trim(),
@@ -221,9 +286,35 @@ export async function createInstitute(
           deactivatedAt: null,
           createdById: actor.id,
         },
-        select: INSTITUTE_SELECT,
-      })
-    );
+      });
+
+      const dean = await tx.profile.create({
+        data: {
+          email: deanEmail,
+          fullName: input.dean.fullName.trim(),
+          passwordHash: deanPasswordHash,
+          phone: input.dean.phone ?? null,
+          role: AppRole.dean,
+          accountStatus: AccountStatus.active,
+          instituteId: institute.id,
+          tokenVersion: 0,
+        },
+        select: DEAN_SUMMARY_SELECT,
+      });
+
+      return {
+        ...institute,
+        dean: {
+          id: dean.id,
+          fullName: dean.fullName,
+          email: dean.email,
+          phone: dean.phone,
+          accountStatus: dean.accountStatus,
+          createdAt: dean.createdAt,
+          updatedAt: dean.updatedAt,
+        },
+      };
+    });
 
     await safeWriteInstituteAudit({
       actorId: actor.id,
@@ -239,6 +330,8 @@ export async function createInstitute(
         city: created.city,
         state: created.state,
         status: created.status,
+        deanId: created.dean.id,
+        deanEmail: created.dean.email,
       },
     });
 
@@ -328,7 +421,7 @@ export async function updateInstitute(
     }
 
     if (changedFields.length === 0) {
-      return existing;
+      return toInstituteRecord(existing);
     }
 
     const updated = await withDbRetry(() =>
@@ -366,7 +459,7 @@ export async function updateInstitute(
       },
     });
 
-    return updated;
+    return toInstituteRecord(updated);
   } catch (err) {
     handleInstitutePersistenceError(err, 'Unable to update institute.');
   }
@@ -422,8 +515,170 @@ export async function updateInstituteStatus(
       },
     });
 
-    return updated;
+    return toInstituteRecord(updated);
   } catch (err) {
     handleInstitutePersistenceError(err, 'Unable to update institute status.');
+  }
+}
+
+export async function replaceInstituteDean(
+  instituteId: string,
+  input: ReplaceInstituteDeanInput,
+  actor: AuthenticatedSuperAdmin,
+  ctx: InstituteRequestContext = {}
+): Promise<InstituteRecord> {
+  const newEmail = input.email.trim().toLowerCase();
+
+  try {
+    const institute = await withDbRetry(() =>
+      prisma.institute.findUnique({
+        where: { id: instituteId },
+        select: { id: true, code: true, status: true },
+      })
+    );
+    if (!institute) {
+      throw new AppError(404, 'Institute not found.');
+    }
+
+    const emailTaken = await withDbRetry(() =>
+      prisma.profile.findUnique({
+        where: { email: newEmail },
+        select: { id: true },
+      })
+    );
+    if (emailTaken) {
+      throw new AppError(409, 'A user with this Dean email already exists.');
+    }
+
+    const passwordHash = await bcrypt.hash(input.password, BCRYPT_ROUNDS);
+
+    const { previousDeanIds, newDean } = await prisma.$transaction(async (tx) => {
+      const activeDeans = await tx.profile.findMany({
+        where: {
+          instituteId,
+          role: AppRole.dean,
+          accountStatus: AccountStatus.active,
+        },
+        select: { id: true },
+      });
+
+      const prevIds = activeDeans.map((d) => d.id);
+      if (prevIds.length > 0) {
+        await tx.profile.updateMany({
+          where: { id: { in: prevIds } },
+          data: {
+            accountStatus: AccountStatus.inactive,
+            tokenVersion: { increment: 1 },
+          },
+        });
+      }
+
+      const createdDean = await tx.profile.create({
+        data: {
+          email: newEmail,
+          fullName: input.fullName.trim(),
+          passwordHash,
+          phone: input.phone ?? null,
+          role: AppRole.dean,
+          accountStatus: AccountStatus.active,
+          instituteId,
+          tokenVersion: 0,
+        },
+        select: DEAN_SUMMARY_SELECT,
+      });
+
+      return { previousDeanIds: prevIds, newDean: createdDean };
+    });
+
+    await safeWriteInstituteAudit({
+      actorId: actor.id,
+      actorRole: actor.role,
+      action: 'INSTITUTE_DEAN_REPLACED',
+      entityType: 'institute',
+      entityId: instituteId,
+      instituteId,
+      ipAddress: ctx.ipAddress ?? null,
+      details: {
+        code: institute.code,
+        deactivatedDeanIds: previousDeanIds,
+        newDeanId: newDean.id,
+        newDeanEmail: newDean.email,
+      },
+    });
+
+    return getInstituteById(instituteId);
+  } catch (err) {
+    handleInstitutePersistenceError(err, 'Unable to replace institute Dean.');
+  }
+}
+
+export async function updateInstituteDeanStatus(
+  instituteId: string,
+  status: 'active' | 'inactive',
+  actor: AuthenticatedSuperAdmin,
+  ctx: InstituteRequestContext = {}
+): Promise<InstituteRecord> {
+  try {
+    const dean = await withDbRetry(() =>
+      prisma.profile.findFirst({
+        where: { instituteId, role: AppRole.dean },
+        orderBy: [{ accountStatus: 'asc' }, { updatedAt: 'desc' }],
+        select: { id: true, email: true, accountStatus: true },
+      })
+    );
+    if (!dean) {
+      throw new AppError(404, 'No Dean account found for this institute.');
+    }
+
+    const nextStatus = status === 'inactive' ? AccountStatus.inactive : AccountStatus.active;
+    if (nextStatus === AccountStatus.active) {
+      const otherActive = await withDbRetry(() =>
+        prisma.profile.findFirst({
+          where: {
+            instituteId,
+            role: AppRole.dean,
+            accountStatus: AccountStatus.active,
+            id: { not: dean.id },
+          },
+          select: { id: true },
+        })
+      );
+      if (otherActive) {
+        throw new AppError(409, 'This institute already has an active Dean.');
+      }
+    }
+
+    await withDbRetry(() =>
+      prisma.profile.update({
+        where: { id: dean.id },
+        data: {
+          accountStatus: nextStatus,
+          ...(nextStatus === AccountStatus.inactive ? { tokenVersion: { increment: 1 } } : {}),
+        },
+        select: { id: true },
+      })
+    );
+
+    await safeWriteInstituteAudit({
+      actorId: actor.id,
+      actorRole: actor.role,
+      action:
+        nextStatus === AccountStatus.inactive
+          ? 'INSTITUTE_DEAN_DEACTIVATED'
+          : 'INSTITUTE_DEAN_ACTIVATED',
+      entityType: 'profile',
+      entityId: dean.id,
+      instituteId,
+      ipAddress: ctx.ipAddress ?? null,
+      details: {
+        deanEmail: dean.email,
+        previousStatus: dean.accountStatus,
+        newStatus: nextStatus,
+      },
+    });
+
+    return getInstituteById(instituteId);
+  } catch (err) {
+    handleInstitutePersistenceError(err, 'Unable to update Dean status.');
   }
 }

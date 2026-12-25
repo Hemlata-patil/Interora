@@ -7,7 +7,6 @@ import {
   fetchCompanyMilestonesBackend, 
   fetchInternshipPostingsBackend 
 } from '@/services/api/backendService';
-import { mockCompanyMilestones, mockCompanyInternships } from '../faculty/mockData';
 import type { 
   CompanyMilestoneData,
   MilestoneStatus
@@ -63,19 +62,15 @@ export const CompanyMilestones: React.FC = () => {
         });
         setMilestones(mapped);
       } else {
-        setMilestones(mockCompanyMilestones);
+        setMilestones([]);
       }
 
-      if (backendPostings && backendPostings.length > 0) {
-        setInternships(backendPostings);
-      } else {
-        setInternships(mockCompanyInternships);
-      }
+      setInternships(backendPostings || []);
     } catch (err: any) {
       console.error('[CompanyMilestones] Error loading data:', err);
       setError('Failed to load milestones.');
-      setMilestones(mockCompanyMilestones);
-      setInternships(mockCompanyInternships);
+      setMilestones([]);
+      setInternships([]);
     } finally {
       setLoading(false);
     }
@@ -87,10 +82,7 @@ export const CompanyMilestones: React.FC = () => {
 
   // Determine unique internships for the filter
   const availableInternships = useMemo(() => {
-    if (internships.length > 0) {
-      return internships.map(i => ({ id: i.id, title: i.title }));
-    }
-    return mockCompanyInternships.map(i => ({ id: i.id, title: i.title }));
+    return internships.map(i => ({ id: i.id, title: i.title }));
   }, [internships]);
 
   // Filter milestones based on selection
@@ -161,7 +153,6 @@ export const CompanyMilestones: React.FC = () => {
               filteredMilestones.map(milestone => {
                 const programName = milestone.internshipTitle || 
                   internships.find(i => i.id === milestone.internshipId)?.title || 
-                  mockCompanyInternships.find(i => i.id === milestone.internshipId)?.title || 
                   'Internship Program';
 
                 return (

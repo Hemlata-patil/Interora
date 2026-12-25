@@ -6,29 +6,13 @@
 //   - POST /api/super-admin/auth/logout
 //   - GET  /api/super-admin/auth/me
 //
-// Preview Data Adapters (Stages 3–7 backend endpoints pending):
-//   - Kept strictly separated from regular portal cache ('interora_auth_user_cache')
-//   - Structured so Stage 3–7 backend APIs can replace preview loaders cleanly
+// Live Management & Oversight Endpoints:
+//   - GET  /api/super-admin/overview
+//   - GET/POST/PATCH /api/super-admin/institutes
+//   - GET  /api/super-admin/tpos (read-only oversight)
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { apiClient, ApiClientError, type ApiResponse } from '@/services/api/apiClient';
-import {
-  PREVIEW_AUDIT_LOGS,
-  PREVIEW_GLOBAL_COMPANIES,
-  PREVIEW_INSTITUTE_REPORTS,
-  PREVIEW_INSTITUTES,
-  PREVIEW_PLATFORM_SETTINGS,
-  PREVIEW_PLATFORM_USERS,
-  PREVIEW_TPOS,
-  type PreviewAuditLogEntry,
-  type PreviewGlobalCompany,
-  type PreviewInstitute,
-  type PreviewInstituteReportRow,
-  type PreviewPlatformSetting,
-  type PreviewPlatformUser,
-  type PreviewTpoAccount,
-  type SuperAdminOverviewMetrics,
-} from '@/features/superAdmin/previewData';
 
 export interface SuperAdminProfile {
   id: string;
@@ -48,23 +32,6 @@ export interface SuperAdminLoginResponse {
   user?: SuperAdminProfile;
   error?: string;
   statusCode?: number;
-}
-
-export interface PreviewDataEnvelope<T> {
-  data: T;
-  isPreview: true;
-  futureEndpoint: string;
-}
-
-/**
- * Development-only local preview gate.
- * Returns true ONLY when Vite runs in dev mode (import.meta.env.DEV === true)
- * AND VITE_SUPER_ADMIN_PREVIEW is explicitly "true".
- * Production builds statically replace import.meta.env.DEV with false, ensuring
- * authentication can never be bypassed in production.
- */
-export function isSuperAdminPreviewEnabled(): boolean {
-  return import.meta.env.DEV === true && import.meta.env.VITE_SUPER_ADMIN_PREVIEW === 'true';
 }
 
 // ── Live Stage 1 Super Admin Authentication ──────────────────────────────────
@@ -234,6 +201,16 @@ export async function fetchSuperAdminOverviewLive(): Promise<LiveSuperAdminOverv
 
 // ── Live Stage 3A Institute Management CRUD ──────────────────────────────────
 
+export interface LiveDeanSummary {
+  id: string;
+  fullName: string;
+  email: string;
+  phone: string | null;
+  accountStatus: 'pending' | 'active' | 'inactive' | 'suspended';
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface LiveInstitute {
   id: string;
   code: string;
@@ -248,6 +225,7 @@ export interface LiveInstitute {
   createdById: string | null;
   createdAt: string;
   updatedAt: string;
+  dean?: LiveDeanSummary | null;
 }
 
 export interface LivePaginationMeta {
@@ -262,6 +240,13 @@ export interface PaginatedLiveInstitutesResult {
   meta: LivePaginationMeta;
 }
 
+export interface DeanAccountPayload {
+  fullName: string;
+  email: string;
+  password: string;
+  phone?: string | null;
+}
+
 export interface InstituteMutationPayload {
   code: string;
   name: string;
@@ -270,6 +255,7 @@ export interface InstituteMutationPayload {
   state?: string | null;
   contactEmail?: string | null;
   contactPhone?: string | null;
+  dean?: DeanAccountPayload;
 }
 
 function isValidLiveInstitute(payload: unknown): payload is LiveInstitute {
@@ -359,7 +345,35 @@ export async function updateInstituteStatusLive(
     status,
   });
   if (!res.success || !isValidLiveInstitute(res.data)) {
-    throw new ApiClientError(502, 'Received an invalid status update response from the server.');
+    throw new ApiClientError(502, 'Received an invalid institute status response from the server.');
+  }
+  return res.data;
+}
+
+export async function replaceInstituteDeanLive(
+  instituteId: string,
+  payload: DeanAccountPayload
+): Promise<LiveInstitute> {
+  const res = await apiClient.post<LiveInstitute>(
+    `/super-admin/institutes/${instituteId}/dean/replace`,
+    payload
+  );
+  if (!res.success || !isValidLiveInstitute(res.data)) {
+    throw new ApiClientError(502, 'Received an invalid replace Dean response from the server.');
+  }
+  return res.data;
+}
+
+export async function updateInstituteDeanStatusLive(
+  instituteId: string,
+  status: 'active' | 'inactive'
+): Promise<LiveInstitute> {
+  const res = await apiClient.patch<LiveInstitute>(
+    `/super-admin/institutes/${instituteId}/dean/status`,
+    { status }
+  );
+  if (!res.success || !isValidLiveInstitute(res.data)) {
+    throw new ApiClientError(502, 'Received an invalid Dean status response from the server.');
   }
   return res.data;
 }
@@ -500,90 +514,4 @@ export async function updateTpoStatusLive(
     throw new ApiClientError(502, 'Received an invalid TPO status update response from the server.');
   }
   return res.data;
-}
-
-// ── Stage 2A Preview Data Loaders (Ready for Stage 3–7 API integration) ──────
-
-export async function fetchSuperAdminOverviewPreview(): Promise<
-  PreviewDataEnvelope<SuperAdminOverviewMetrics>
-> {
-  return {
-    isPreview: true,
-    futureEndpoint: 'GET /api/super-admin/overview',
-    data: {
-      totalInstitutes: PREVIEW_INSTITUTES.length,
-      activeInstitutes: PREVIEW_INSTITUTES.filter((i) => i.status === 'active').length,
-      totalTpos: PREVIEW_TPOS.length,
-      legacyAdminAliases: PREVIEW_TPOS.filter((t) => t.isLegacyAdmin).length,
-      totalCompanies: PREVIEW_GLOBAL_COMPANIES.length,
-      totalUsers: PREVIEW_PLATFORM_USERS.length,
-      recentAuditCount24h: PREVIEW_AUDIT_LOGS.length,
-    },
-  };
-}
-
-export async function fetchInstitutesPreview(): Promise<PreviewDataEnvelope<PreviewInstitute[]>> {
-  return {
-    isPreview: true,
-    futureEndpoint: 'GET /api/super-admin/institutes',
-    data: PREVIEW_INSTITUTES.map((item) => ({ ...item })),
-  };
-}
-
-export async function fetchTposPreview(): Promise<PreviewDataEnvelope<PreviewTpoAccount[]>> {
-  return {
-    isPreview: true,
-    futureEndpoint: 'GET /api/super-admin/tpos',
-    data: PREVIEW_TPOS.map((item) => ({ ...item })),
-  };
-}
-
-export async function fetchGlobalCompaniesPreview(): Promise<
-  PreviewDataEnvelope<PreviewGlobalCompany[]>
-> {
-  return {
-    isPreview: true,
-    futureEndpoint: 'GET /api/super-admin/companies',
-    data: PREVIEW_GLOBAL_COMPANIES.map((item) => ({ ...item })),
-  };
-}
-
-export async function fetchPlatformUsersPreview(): Promise<
-  PreviewDataEnvelope<PreviewPlatformUser[]>
-> {
-  return {
-    isPreview: true,
-    futureEndpoint: 'GET /api/super-admin/users',
-    data: PREVIEW_PLATFORM_USERS.map((item) => ({ ...item })),
-  };
-}
-
-export async function fetchSuperAdminAuditLogsPreview(): Promise<
-  PreviewDataEnvelope<PreviewAuditLogEntry[]>
-> {
-  return {
-    isPreview: true,
-    futureEndpoint: 'GET /api/super-admin/audit-logs',
-    data: PREVIEW_AUDIT_LOGS.map((item) => ({ ...item, details: { ...item.details } })),
-  };
-}
-
-export async function fetchPlatformSettingsPreview(): Promise<
-  PreviewDataEnvelope<PreviewPlatformSetting[]>
-> {
-  return {
-    isPreview: true,
-    futureEndpoint: 'GET /api/super-admin/settings',
-    data: PREVIEW_PLATFORM_SETTINGS.map((item) => ({ ...item })),
-  };
-}
-
-export async function fetchPlatformReportsPreview(): Promise<
-  PreviewDataEnvelope<PreviewInstituteReportRow[]>
-> {
-  return {
-    isPreview: true,
-    futureEndpoint: 'GET /api/super-admin/reports/summary',
-    data: PREVIEW_INSTITUTE_REPORTS.map((item) => ({ ...item })),
-  };
 }

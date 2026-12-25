@@ -142,6 +142,7 @@ export async function listWeeklyReportsController(
     const reports = await weeklyReportService.listWeeklyReports(filters, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof reports> = {
@@ -172,6 +173,7 @@ export async function getWeeklyReportByIdController(
     const report = await weeklyReportService.getWeeklyReportById(id, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof report> = {
@@ -212,6 +214,7 @@ export async function createWeeklyReportController(
     const report = await weeklyReportService.createWeeklyReport(parsed.data, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof report> = {
@@ -254,6 +257,7 @@ export async function updateWeeklyReportController(
     const report = await weeklyReportService.updateWeeklyReport(id, parsed.data, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof report> = {
@@ -299,6 +303,7 @@ export async function updateWeeklyReportStatusController(
       {
         id: req.user.id,
         role: req.user.role,
+        instituteId: req.user.instituteId ?? null,
       }
     );
 
@@ -331,6 +336,7 @@ export async function deleteWeeklyReportController(
     const result = await weeklyReportService.deleteWeeklyReport(id, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof result> = {

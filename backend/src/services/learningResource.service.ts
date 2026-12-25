@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import prisma from './prisma.service';
 import { AppError } from '../middleware/errorHandler';
+import { assertAdminSameInstituteByStudent, resolveCallerActiveInstituteId } from '../utils/instituteScope';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types & Interfaces
@@ -57,6 +58,7 @@ export interface ProgressFilters {
 export interface UserContext {
   id: string;
   role: string;
+  instituteId?: string | null;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -126,6 +128,11 @@ const PROGRESS_DETAIL_SELECT = {
  */
 export async function verifyStudentAccess(studentId: string, user: UserContext): Promise<void> {
   if (user.role === 'admin') {
+    await assertAdminSameInstituteByStudent(
+      user,
+      studentId,
+      'You are not authorized to access learning progress from another institute.'
+    );
     return;
   }
 
@@ -453,7 +460,13 @@ export async function listStudentLearningProgress(
     where.student = {
       assignments: { some: { industryMentorId: user.id } },
     };
-  } else if (user.role !== 'admin') {
+  } else if (user.role === 'admin') {
+    const callerInstituteId = await resolveCallerActiveInstituteId(user);
+    (where as Record<string, any>).student = {
+      ...(typeof where.student === 'object' && where.student !== null ? (where.student as Record<string, any>) : {}),
+      department: { instituteId: callerInstituteId },
+    };
+  } else {
     throw new AppError(403, 'You do not have permission to view student learning progress.');
   }
 

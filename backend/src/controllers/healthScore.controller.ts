@@ -127,6 +127,7 @@ export async function listHealthScoreSnapshotsController(
     const snapshots = await healthScoreService.listHealthScoreSnapshots(filters, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof snapshots> = {
@@ -157,6 +158,7 @@ export async function getHealthScoreSnapshotByIdController(
     const snapshot = await healthScoreService.getHealthScoreSnapshotById(id, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof snapshot> = {
@@ -199,6 +201,7 @@ export async function calculateHealthScoreController(
       {
         id: req.user.id,
         role: req.user.role,
+        instituteId: req.user.instituteId ?? null,
       }
     );
 
@@ -260,6 +263,7 @@ export async function listRiskFlagsController(
     const flags = await healthScoreService.listRiskFlags(filters, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof flags> = {
@@ -290,6 +294,7 @@ export async function getRiskFlagByIdController(
     const flag = await healthScoreService.getRiskFlagById(id, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof flag> = {
@@ -330,6 +335,7 @@ export async function createRiskFlagController(
     const flag = await healthScoreService.createRiskFlag(parsed.data, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof flag> = {
@@ -372,6 +378,7 @@ export async function updateRiskFlagController(
     const flag = await healthScoreService.updateRiskFlag(id, parsed.data, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof flag> = {

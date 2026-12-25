@@ -2,7 +2,8 @@ import { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import * as departmentService from '../services/department.service';
 import { AppError } from '../middleware/errorHandler';
-import { requireActiveInstituteId } from '../middleware/auth.middleware';
+import { resolveRegularSessionFromToken, requireActiveInstituteId } from '../middleware/auth.middleware';
+import { env } from '../config/env';
 import type { ApiSuccess, ApiError } from '../types';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -78,6 +79,19 @@ export async function listDepartmentsController(
   next: NextFunction
 ): Promise<void> {
   try {
+    // Do not allow an invalid, expired, or inactive-institute session cookie to silently
+    // downgrade to guest access on /api/departments.
+    if (!req.user && req.cookies?.[env.COOKIE_NAME]) {
+      try {
+        req.user = await resolveRegularSessionFromToken(req.cookies[env.COOKIE_NAME]);
+      } catch (authErr) {
+        if (authErr instanceof AppError) {
+          throw authErr;
+        }
+        throw new AppError(401, 'Invalid session. Please log in again.');
+      }
+    }
+
     const sortBy = req.query.sortBy === 'code' ? 'code' : 'name';
     const sortOrder = req.query.sortOrder === 'desc' ? 'desc' : 'asc';
     const rawInst = req.query.instituteId;

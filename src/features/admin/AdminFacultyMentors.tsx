@@ -28,59 +28,8 @@ import {
 
 export type BatchDivision = 'CS1' | 'CS2' | 'CS3' | 'CS4';
 
-export const initialFacultyMentors: FacultyMentorRecord[] = [
-  {
-    id: 'fac-1',
-    facultyId: 'FAC-801',
-    name: 'Dr. Rajesh Sharma',
-    email: 'rajesh.sharma@college.edu',
-    phone: '+91 98765 11223',
-    department: 'CSE',
-    batch: 'CS1',
-    designation: 'Professor & Head',
-    assignedStudentCount: 22,
-    status: 'Active',
-  },
-  {
-    id: 'fac-2',
-    facultyId: 'FAC-802',
-    name: 'Dr. Anita Verma',
-    email: 'anita.verma@college.edu',
-    phone: '+91 98765 44556',
-    department: 'CSE',
-    batch: 'CS2',
-    designation: 'Associate Professor',
-    assignedStudentCount: 19,
-    status: 'Active',
-  },
-  {
-    id: 'fac-3',
-    facultyId: 'FAC-803',
-    name: 'Prof. Suresh Nair',
-    email: 'suresh.nair@college.edu',
-    phone: '+91 98765 77889',
-    department: 'CSE',
-    batch: 'CS3',
-    designation: 'Assistant Professor',
-    assignedStudentCount: 17,
-    status: 'Active',
-  },
-  {
-    id: 'fac-4',
-    facultyId: 'FAC-804',
-    name: 'Dr. Preeti Deshmukh',
-    email: 'preeti.deshmukh@college.edu',
-    phone: '+91 98765 33221',
-    department: 'CSE',
-    batch: 'CS4',
-    designation: 'Assistant Professor',
-    assignedStudentCount: 20,
-    status: 'Active',
-  },
-];
-
 export const AdminFacultyMentors: React.FC = () => {
-  const [mentors, setMentors] = useState<FacultyMentorRecord[]>(initialFacultyMentors);
+  const [mentors, setMentors] = useState<FacultyMentorRecord[]>([]);
   const [departments, setDepartments] = useState<DepartmentRecord[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [deptFilter, setDeptFilter] = useState('ALL');
@@ -108,15 +57,16 @@ export const AdminFacultyMentors: React.FC = () => {
   });
 
   const loadMentors = async () => {
-    const [remote, depts] = await Promise.all([
-      fetchFacultyMentorsBackend(),
-      fetchDepartmentsBackend(),
-    ]);
-    setDepartments(depts);
-    if (remote && remote.length > 0) {
-      const remoteIds = new Set(remote.map((r) => r.id));
-      const combined = [...remote, ...initialFacultyMentors.filter((m) => !remoteIds.has(m.id))];
-      setMentors(combined);
+    try {
+      const [remote, depts] = await Promise.all([
+        fetchFacultyMentorsBackend(),
+        fetchDepartmentsBackend(),
+      ]);
+      setDepartments(depts);
+      setMentors(Array.isArray(remote) ? remote : []);
+    } catch (err) {
+      console.error('[AdminFacultyMentors] Failed to load mentors:', err);
+      setMentors([]);
     }
   };
 
@@ -496,7 +446,7 @@ export const AdminFacultyMentors: React.FC = () => {
                 <Input
                   required={!editingMentor}
                   type={showPassword ? 'text' : 'password'}
-                  placeholder="e.g. faculty@123"
+                  placeholder="Enter a strong initial password (min 12 chars)"
                   value={formData.tempPassword}
                   onChange={(e) => setFormData({ ...formData, tempPassword: e.target.value })}
                   className="pr-10"

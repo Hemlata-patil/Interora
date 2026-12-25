@@ -174,6 +174,7 @@ export async function listEvaluationsController(
     const evaluations = await evaluationService.listEvaluations(filters, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof evaluations> = {
@@ -204,6 +205,7 @@ export async function getEvaluationByIdController(
     const evaluation = await evaluationService.getEvaluationById(id, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof evaluation> = {
@@ -244,6 +246,7 @@ export async function createEvaluationController(
     const evaluation = await evaluationService.createEvaluation(parsed.data, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof evaluation> = {
@@ -286,6 +289,7 @@ export async function updateEvaluationController(
     const evaluation = await evaluationService.updateEvaluation(id, parsed.data, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof evaluation> = {
@@ -331,6 +335,7 @@ export async function updateEvaluationStatusController(
       {
         id: req.user.id,
         role: req.user.role,
+        instituteId: req.user.instituteId ?? null,
       }
     );
 
@@ -363,6 +368,7 @@ export async function deleteEvaluationController(
     const result = await evaluationService.deleteEvaluation(id, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof result> = {

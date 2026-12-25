@@ -29,7 +29,7 @@ export async function resolveRegularSessionFromToken(token: string): Promise<Aut
     throw new AppError(401, 'Your session has expired. Please log in again.');
   }
 
-  // Load authoritative Profile from DB; role, accountStatus, and tokenVersion come from DB.
+  // Load authoritative Profile from DB; role, accountStatus, tokenVersion, and institute status come from DB.
   const profile = await withDbRetry(() =>
     prisma.profile.findUnique({
       where: { id: payload.sub },
@@ -40,6 +40,11 @@ export async function resolveRegularSessionFromToken(token: string): Promise<Aut
         accountStatus: true,
         tokenVersion: true,
         instituteId: true,
+        institute: {
+          select: {
+            status: true,
+          },
+        },
       },
     })
   );
@@ -68,6 +73,33 @@ export async function resolveRegularSessionFromToken(token: string): Promise<Aut
   // Only 'inactive' is blocked here; 'pending' continues through to route-level guards.
   if (profile.accountStatus === 'inactive') {
     throw new AppError(401, 'Your account has been deactivated. Please contact support.');
+  }
+
+  // TPO and Dean must always have an assigned institute
+  if ((profile.role === 'tpo' || profile.role === 'dean') && !profile.instituteId) {
+    throw new AppError(
+      403,
+      'Your account is not assigned to an institute. Contact the Super Admin.'
+    );
+  }
+
+  // Any user assigned to an institute is rejected immediately if that institute is inactive.
+  // (Legacy unassigned admin accounts keep instituteId = null and fail closed via requireActiveInstituteId.)
+  if (profile.instituteId && profile.institute?.status !== 'active') {
+    // If a test/mock omitted the nested institute relation, fall back to a DB check before failing closed.
+    if (profile.institute === undefined) {
+      const inst = await withDbRetry(() =>
+        prisma.institute.findUnique({
+          where: { id: profile.instituteId! },
+          select: { status: true },
+        })
+      );
+      if (!inst || inst.status !== 'active') {
+        throw new AppError(403, 'Your assigned institute is currently inactive.');
+      }
+    } else {
+      throw new AppError(403, 'Your assigned institute is currently inactive.');
+    }
   }
 
   return {

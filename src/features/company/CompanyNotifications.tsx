@@ -12,7 +12,6 @@ import {
   markCompanyNotificationUnreadBackend,
   markAllCompanyNotificationsReadBackend
 } from '@/services/api/backendService';
-import { mockCompanyNotifications } from '../faculty/mockData';
 import type { 
   CompanyNotificationData,
   NotificationCategory
@@ -88,12 +87,12 @@ export const CompanyNotifications: React.FC = () => {
         }));
         setNotifications(mapped);
       } else {
-        setNotifications(mockCompanyNotifications);
+        setNotifications([]);
       }
     } catch (err: any) {
       console.error('[CompanyNotifications] Error loading notifications:', err);
       setError('Failed to load notifications.');
-      setNotifications(mockCompanyNotifications);
+      setNotifications([]);
     } finally {
       setLoading(false);
     }

@@ -4,6 +4,8 @@ import {
   createInstituteSchema,
   listInstitutesQuerySchema,
   parseSuperAdminSchema,
+  replaceInstituteDeanSchema,
+  updateInstituteDeanStatusSchema,
   updateInstituteSchema,
   updateInstituteStatusSchema,
 } from '../validators/superAdmin.validators';
@@ -40,17 +42,12 @@ export async function listInstitutesController(
 
     const parsed = parseSuperAdminSchema(listInstitutesQuerySchema, req.query);
     if (!parsed.success) {
-      const body: ApiError = {
-        success: false,
-        message: 'Validation failed',
-        errors: parsed.errors,
-      };
+      const body: ApiError = { success: false, message: 'Validation failed', errors: parsed.errors };
       res.status(400).json(body);
       return;
     }
 
     const result = await superAdminInstituteService.listInstitutes(parsed.data);
-
     const body: PaginatedResponse<InstituteRecord> = {
       success: true,
       data: result.items,
@@ -70,13 +67,8 @@ export async function getInstituteByIdController(
   try {
     requireAuthenticatedSuperAdmin(req);
     const id = extractInstituteId(req);
-
     const institute = await superAdminInstituteService.getInstituteById(id);
-
-    const body: ApiSuccess<InstituteRecord> = {
-      success: true,
-      data: institute,
-    };
+    const body: ApiSuccess<InstituteRecord> = { success: true, data: institute };
     res.status(200).json(body);
   } catch (err) {
     next(err);
@@ -93,11 +85,7 @@ export async function createInstituteController(
 
     const parsed = parseSuperAdminSchema(createInstituteSchema, req.body);
     if (!parsed.success) {
-      const body: ApiError = {
-        success: false,
-        message: 'Validation failed',
-        errors: parsed.errors,
-      };
+      const body: ApiError = { success: false, message: 'Validation failed', errors: parsed.errors };
       res.status(400).json(body);
       return;
     }
@@ -108,7 +96,7 @@ export async function createInstituteController(
 
     const body: ApiSuccess<InstituteRecord> = {
       success: true,
-      message: 'Institute created successfully.',
+      message: 'Institute and Dean account created successfully.',
       data: created,
     };
     res.status(201).json(body);
@@ -128,11 +116,7 @@ export async function updateInstituteController(
 
     const parsed = parseSuperAdminSchema(updateInstituteSchema, req.body);
     if (!parsed.success) {
-      const body: ApiError = {
-        success: false,
-        message: 'Validation failed',
-        errors: parsed.errors,
-      };
+      const body: ApiError = { success: false, message: 'Validation failed', errors: parsed.errors };
       res.status(400).json(body);
       return;
     }
@@ -163,11 +147,7 @@ export async function updateInstituteStatusController(
 
     const parsed = parseSuperAdminSchema(updateInstituteStatusSchema, req.body);
     if (!parsed.success) {
-      const body: ApiError = {
-        success: false,
-        message: 'Validation failed',
-        errors: parsed.errors,
-      };
+      const body: ApiError = { success: false, message: 'Validation failed', errors: parsed.errors };
       res.status(400).json(body);
       return;
     }
@@ -176,9 +156,7 @@ export async function updateInstituteStatusController(
       id,
       parsed.data.status,
       actor,
-      {
-        ipAddress: extractClientIp(req),
-      }
+      { ipAddress: extractClientIp(req) }
     );
 
     const body: ApiSuccess<InstituteRecord> = {
@@ -187,6 +165,74 @@ export async function updateInstituteStatusController(
         updated.status === 'inactive'
           ? 'Institute deactivated successfully.'
           : 'Institute activated successfully.',
+      data: updated,
+    };
+    res.status(200).json(body);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function replaceInstituteDeanController(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const actor = requireAuthenticatedSuperAdmin(req);
+    const id = extractInstituteId(req);
+
+    const parsed = parseSuperAdminSchema(replaceInstituteDeanSchema, req.body);
+    if (!parsed.success) {
+      const body: ApiError = { success: false, message: 'Validation failed', errors: parsed.errors };
+      res.status(400).json(body);
+      return;
+    }
+
+    const updated = await superAdminInstituteService.replaceInstituteDean(id, parsed.data, actor, {
+      ipAddress: extractClientIp(req),
+    });
+
+    const body: ApiSuccess<InstituteRecord> = {
+      success: true,
+      message: 'Institute Dean replaced successfully.',
+      data: updated,
+    };
+    res.status(200).json(body);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function updateInstituteDeanStatusController(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const actor = requireAuthenticatedSuperAdmin(req);
+    const id = extractInstituteId(req);
+
+    const parsed = parseSuperAdminSchema(updateInstituteDeanStatusSchema, req.body);
+    if (!parsed.success) {
+      const body: ApiError = { success: false, message: 'Validation failed', errors: parsed.errors };
+      res.status(400).json(body);
+      return;
+    }
+
+    const updated = await superAdminInstituteService.updateInstituteDeanStatus(
+      id,
+      parsed.data.status,
+      actor,
+      { ipAddress: extractClientIp(req) }
+    );
+
+    const body: ApiSuccess<InstituteRecord> = {
+      success: true,
+      message:
+        parsed.data.status === 'inactive'
+          ? 'Institute Dean deactivated successfully.'
+          : 'Institute Dean activated successfully.',
       data: updated,
     };
     res.status(200).json(body);

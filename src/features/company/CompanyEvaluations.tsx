@@ -11,11 +11,6 @@ import {
   updateCompanyEvaluationBackend,
   fetchCompanyInternsBackend
 } from '@/services/api/backendService';
-import { 
-  mockCompanyEvaluations,
-  mockFacultyStudents,
-  mockCompanyInternships
-} from '../faculty/mockData';
 import type { 
   CompanyEvaluationData,
   EvaluationStatus,
@@ -98,19 +93,15 @@ export const CompanyEvaluations: React.FC = () => {
         });
         setEvaluations(mapped);
       } else {
-        setEvaluations(mockCompanyEvaluations);
+        setEvaluations([]);
       }
 
-      if (backendInterns && backendInterns.length > 0) {
-        setInterns(backendInterns);
-      } else {
-        setInterns(mockFacultyStudents);
-      }
+      setInterns(backendInterns || []);
     } catch (err: any) {
       console.error('[CompanyEvaluations] Error loading data:', err);
       setError('Failed to load evaluations.');
-      setEvaluations(mockCompanyEvaluations);
-      setInterns(mockFacultyStudents);
+      setEvaluations([]);
+      setInterns([]);
     } finally {
       setLoading(false);
     }
@@ -121,15 +112,9 @@ export const CompanyEvaluations: React.FC = () => {
   }, [loadData]);
 
   const availableInterns = useMemo(() => {
-    if (interns.length > 0) {
-      return interns.map(s => ({
-        id: s.id,
-        name: s.studentName || s.fullName || s.profile?.fullName || 'Intern'
-      }));
-    }
-    return mockFacultyStudents.map(student => ({
-      id: student.id,
-      name: student.studentName
+    return interns.map(s => ({
+      id: s.id,
+      name: s.studentName || s.fullName || s.profile?.fullName || 'Intern'
     }));
   }, [interns]);
 
@@ -511,7 +496,7 @@ export const CompanyEvaluations: React.FC = () => {
               <tbody className="divide-y divide-slate-100">
                 {filteredEvals.length > 0 ? (
                   filteredEvals.map(ev => {
-                    const studentName = ev.studentName || mockFacultyStudents.find(s => s.id === ev.internId)?.studentName || 'Assigned Intern';
+                    const studentName = ev.studentName || 'Assigned Intern';
 
                     return (
                       <tr key={ev.id} className="hover:bg-slate-50/80 transition-colors">

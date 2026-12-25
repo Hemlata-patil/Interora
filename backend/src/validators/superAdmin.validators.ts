@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { strongPasswordSchema } from './auth.validators';
 
 export const superAdminLoginSchema = z.object({
   email: z
@@ -123,6 +124,26 @@ export const listInstitutesQuerySchema = z.object({
 
 export type ListInstitutesQueryInput = z.infer<typeof listInstitutesQuerySchema>;
 
+export const deanAccountInputSchema = z
+  .object({
+    fullName: z
+      .string({ required_error: 'Dean full name is required.' })
+      .trim()
+      .min(2, 'Dean full name must be at least 2 characters.')
+      .max(150, 'Dean full name cannot exceed 150 characters.'),
+    email: z
+      .string({ required_error: 'Dean email is required.' })
+      .trim()
+      .toLowerCase()
+      .email('A valid Dean email address is required.')
+      .max(255, 'Dean email cannot exceed 255 characters.'),
+    password: strongPasswordSchema,
+    phone: optionalContactPhoneSchema,
+  })
+  .strict();
+
+export type DeanAccountInput = z.infer<typeof deanAccountInputSchema>;
+
 export const createInstituteSchema = z
   .object({
     code: instituteCodeSchema,
@@ -132,10 +153,23 @@ export const createInstituteSchema = z
     state: optionalLocationField('State'),
     contactEmail: optionalContactEmailSchema,
     contactPhone: optionalContactPhoneSchema,
+    dean: deanAccountInputSchema,
   })
   .strict();
 
 export type CreateInstituteInput = z.infer<typeof createInstituteSchema>;
+
+export const replaceInstituteDeanSchema = deanAccountInputSchema;
+export type ReplaceInstituteDeanInput = z.infer<typeof replaceInstituteDeanSchema>;
+
+export const updateInstituteDeanStatusSchema = z
+  .object({
+    status: z.enum(['active', 'inactive'], {
+      errorMap: () => ({ message: "Status must be 'active' or 'inactive'." }),
+    }),
+  })
+  .strict();
+export type UpdateInstituteDeanStatusInput = z.infer<typeof updateInstituteDeanStatusSchema>;
 
 export const updateInstituteSchema = z
   .object({

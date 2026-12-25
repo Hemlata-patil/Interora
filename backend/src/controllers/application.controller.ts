@@ -163,6 +163,7 @@ export async function getApplicationByIdController(
     const application = await applicationService.getApplicationById(id, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof application> = {
@@ -193,6 +194,7 @@ export async function getPostingApplicationsController(
     const applications = await applicationService.getPostingApplications(postingId, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof applications> = {
@@ -237,6 +239,7 @@ export async function updateApplicationStatusController(
       {
         id: req.user.id,
         role: req.user.role,
+        instituteId: req.user.instituteId ?? null,
       }
     );
 

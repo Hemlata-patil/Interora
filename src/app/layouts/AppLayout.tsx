@@ -10,16 +10,21 @@ import { getFriendlyErrorMessage } from '@/utils/friendlyError';
 
 export interface AppLayoutProps {
   role: UserRole;
+  allowedRoles?: UserRole[];
   children?: React.ReactNode;
 }
 
-export const AppLayout: React.FC<AppLayoutProps> = ({ role, children }) => {
+export const AppLayout: React.FC<AppLayoutProps> = ({ role, allowedRoles, children }) => {
   const navigate = useNavigate();
+  const allowedRolesKey = allowedRoles && allowedRoles.length > 0 ? allowedRoles.join(',') : role;
   const cachedUser = getCachedCurrentUser();
-  const hasValidCachedSession = Boolean(cachedUser && cachedUser.role === role);
+  const hasValidCachedSession = Boolean(
+    cachedUser && allowedRolesKey.split(',').includes(cachedUser.role)
+  );
   const safeCachedUser = hasValidCachedSession ? cachedUser : null;
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [activeRole, setActiveRole] = useState<UserRole>(safeCachedUser?.role || role);
   const [userEmail, setUserEmail] = useState<string>(safeCachedUser?.email || '');
   const [userName, setUserName] = useState<string>(
     safeCachedUser?.fullName ||
@@ -49,11 +54,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ role, children }) => {
         }
 
         // Authoritative role guard: Ensure user has access to this role layout
-        if (user.role !== role) {
+        if (!allowedRolesKey.split(',').includes(user.role)) {
           // If role doesn't match layout, redirect to their authoritative dashboard
-          navigate(`/${user.role}`, { replace: true });
+          navigate(user.role === 'dean' ? '/admin' : `/${user.role}`, { replace: true });
           return;
         }
+
+        setActiveRole(user.role);
 
         setUserEmail(user.email);
         setUserAvatar(user.avatarUrl || null);
@@ -94,7 +101,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ role, children }) => {
       isMounted = false;
       window.removeEventListener('interora:user-updated', handleUserUpdated);
     };
-  }, [role, navigate, hasValidCachedSession]);
+  }, [role, allowedRolesKey, navigate, hasValidCachedSession]);
 
   if (loading) {
     return (
@@ -136,23 +143,23 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ role, children }) => {
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
       <Sidebar
-        role={role}
+        role={activeRole}
         userName={
           userName ||
-          (role === 'company'
+          (activeRole === 'company'
             ? 'Company Account'
-            : role === 'student'
+            : activeRole === 'student'
               ? 'Student Account'
-              : role.toUpperCase())
+              : activeRole.toUpperCase())
         }
-        userEmail={userEmail || `${role}@interora.app`}
+        userEmail={userEmail || `${activeRole}@interora.app`}
         avatarUrl={userAvatar}
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
       />
       <div className="flex-1 flex flex-col min-w-0 overflow-x-hidden">
         <Header
-          role={role}
+          role={activeRole}
           avatarUrl={userAvatar}
           userName={userName}
           onMenuToggle={() => setSidebarOpen(!sidebarOpen)}

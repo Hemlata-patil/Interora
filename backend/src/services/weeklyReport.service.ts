@@ -1,6 +1,7 @@
 import { Prisma, ReportStatus } from '@prisma/client';
 import prisma from './prisma.service';
 import { AppError } from '../middleware/errorHandler';
+import { assertAdminSameInstituteByAssignment, resolveCallerActiveInstituteId } from '../utils/instituteScope';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types & Interfaces
@@ -41,6 +42,7 @@ export interface WeeklyReportFilters {
 export interface UserContext {
   id: string;
   role: string;
+  instituteId?: string | null;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -151,7 +153,13 @@ export async function listWeeklyReports(
     assignmentWhere.facultyMentorId = user.id;
   } else if (user.role === 'mentor') {
     assignmentWhere.industryMentorId = user.id;
-  } else if (user.role !== 'admin') {
+  } else if (user.role === 'admin') {
+    const callerInstituteId = await resolveCallerActiveInstituteId(user);
+    (where as Record<string, any>).assignment = {
+      ...(typeof where.assignment === 'object' && where.assignment !== null ? (where.assignment as Record<string, any>) : {}),
+      student: { department: { instituteId: callerInstituteId } },
+    };
+  } else {
     throw new AppError(403, 'You do not have permission to view weekly reports.');
   }
 
@@ -272,6 +280,10 @@ export async function getWeeklyReportById(id: string, user: UserContext) {
     throw new AppError(403, 'You are not authorized to view this weekly report.');
   }
 
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, assignment.id);
+  }
+
   // Fetch the work logs for this assignment during this report's week period
   const workLogs = await prisma.workLog.findMany({
     where: {
@@ -334,6 +346,10 @@ export async function createWeeklyReport(
       403,
       'You are not authorized to create a weekly report for this assignment.'
     );
+  }
+
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, assignment.id);
   }
 
   if (assignment.status === 'terminated' || assignment.status === 'suspended') {
@@ -461,6 +477,10 @@ export async function updateWeeklyReport(
     throw new AppError(403, 'You are not authorized to update this weekly report.');
   }
 
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, report.assignmentId);
+  }
+
   if (isStudent && report.status === 'reviewed') {
     throw new AppError(409, 'Cannot edit a weekly report that has already been reviewed.');
   }
@@ -538,6 +558,10 @@ export async function updateWeeklyReportStatus(
     throw new AppError(403, 'You are not authorized to update this report status.');
   }
 
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, report.assignmentId);
+  }
+
   if (isStudent && !isCompany && !isFaculty && !isAdmin) {
     if (input.status !== 'submitted') {
       throw new AppError(
@@ -601,6 +625,10 @@ export async function deleteWeeklyReport(id: string, user: UserContext) {
 
   if (!isStudent && !isAdmin) {
     throw new AppError(403, 'You are not authorized to delete this weekly report.');
+  }
+
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, report.assignmentId);
   }
 
   if (report.status === 'submitted' || report.status === 'reviewed') {

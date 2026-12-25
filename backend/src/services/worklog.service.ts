@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import prisma from './prisma.service';
 import { AppError } from '../middleware/errorHandler';
+import { assertAdminSameInstituteByAssignment, resolveCallerActiveInstituteId } from '../utils/instituteScope';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types & Interfaces
@@ -38,6 +39,7 @@ export interface WorkLogFilters {
 export interface UserContext {
   id: string;
   role: string;
+  instituteId?: string | null;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -134,7 +136,13 @@ export async function listWorkLogs(filters: WorkLogFilters, user: UserContext) {
     assignmentWhere.facultyMentorId = user.id;
   } else if (user.role === 'mentor') {
     assignmentWhere.industryMentorId = user.id;
-  } else if (user.role !== 'admin') {
+  } else if (user.role === 'admin') {
+    const callerInstituteId = await resolveCallerActiveInstituteId(user);
+    (where as Record<string, any>).assignment = {
+      ...(typeof where.assignment === 'object' && where.assignment !== null ? (where.assignment as Record<string, any>) : {}),
+      student: { department: { instituteId: callerInstituteId } },
+    };
+  } else {
     throw new AppError(403, 'You do not have permission to view work logs.');
   }
 
@@ -241,6 +249,10 @@ export async function getWorkLogById(id: string, user: UserContext) {
     throw new AppError(403, 'You are not authorized to view this work log.');
   }
 
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, assignment.id);
+  }
+
   return workLog;
 }
 
@@ -278,6 +290,10 @@ export async function createWorkLog(input: CreateWorkLogInput, user: UserContext
       403,
       'You are not authorized to create work logs for this assignment.'
     );
+  }
+
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, assignment.id);
   }
 
   if (assignment.status === 'terminated' || assignment.status === 'suspended') {
@@ -376,6 +392,10 @@ export async function updateWorkLog(
 
   if (!isStudent && !isCompany && !isFaculty && !isAdmin) {
     throw new AppError(403, 'You are not authorized to update this work log.');
+  }
+
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, workLog.assignmentId);
   }
 
   if (workLog.assignment.status === 'terminated' || workLog.assignment.status === 'completed') {
@@ -489,6 +509,10 @@ export async function deleteWorkLog(id: string, user: UserContext) {
 
   if (!isStudent && !isCompany && !isAdmin) {
     throw new AppError(403, 'You are not authorized to delete this work log.');
+  }
+
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, workLog.assignmentId);
   }
 
   if (workLog.assignment.status === 'terminated' || workLog.assignment.status === 'completed') {

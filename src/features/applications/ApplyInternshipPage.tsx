@@ -1,14 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { PageHeader, Card, Input, Button, Badge, Alert } from '@/components';
-import { mockInternships } from '@/features/internships/data/mockInternships';
-import { initialStudentProfileData } from '@/features/student/data/mockStudentData';
 import {
   fetchInternshipPostingByIdBackend,
   createStudentApplicationBackend,
   getCurrentUserBackend,
 } from '@/services/api/backendService';
-import { ArrowLeft, CheckCircle2, FileText, Send, Building2, Loader2 } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, FileText, Send, Loader2 } from 'lucide-react';
 
 export const ApplyInternshipPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -16,16 +14,17 @@ export const ApplyInternshipPage: React.FC = () => {
 
   const [internship, setInternship] = useState<any | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const [formData, setFormData] = useState({
-    fullName: initialStudentProfileData.fullName,
-    email: initialStudentProfileData.email,
-    phone: initialStudentProfileData.phone,
-    resumeFileName: initialStudentProfileData.resumeFileName,
-    coverLetter: 'I am highly interested in applying for this internship role. My background in React.js, TypeScript, and modern web application design aligns well with your team requirements.',
-    relevantSkills: initialStudentProfileData.skills.map((s) => s.name).slice(0, 4).join(', '),
-    availability: initialStudentProfileData.availability,
+    fullName: '',
+    email: '',
+    phone: '',
+    resumeFileName: '',
+    coverLetter: '',
+    relevantSkills: '',
+    availability: '',
   });
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -34,6 +33,7 @@ export const ApplyInternshipPage: React.FC = () => {
   const loadData = useCallback(async () => {
     if (!id) return;
     setLoading(true);
+    setLoadError(null);
     try {
       const [remotePosting, user] = await Promise.all([
         (async () => {
@@ -46,24 +46,23 @@ export const ApplyInternshipPage: React.FC = () => {
         getCurrentUserBackend().catch(() => null),
       ]);
 
-      if (remotePosting) {
-        setInternship(remotePosting);
-      } else {
-        const fallback = mockInternships.find((item) => item.id === id);
-        setInternship(fallback || null);
-      }
+      setInternship(remotePosting || null);
 
       if (user) {
+        const sp = (user as any).studentProfile;
         setFormData((prev) => ({
           ...prev,
           fullName: user.fullName || prev.fullName,
           email: user.email || prev.email,
+          phone: user.phone || prev.phone,
+          resumeFileName: sp?.resumeUrl ? sp.resumeUrl.split('/').pop() || '' : prev.resumeFileName,
+          relevantSkills: Array.isArray(sp?.skills) ? sp.skills.join(', ') : prev.relevantSkills,
         }));
       }
     } catch (err) {
       console.error('[ApplyInternshipPage] Error loading data:', err);
-      const fallback = mockInternships.find((item) => item.id === id);
-      setInternship(fallback || null);
+      setLoadError('Unable to load internship posting details from the backend.');
+      setInternship(null);
     } finally {
       setLoading(false);
     }
@@ -93,7 +92,10 @@ export const ApplyInternshipPage: React.FC = () => {
   if (!internship) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Internship Not Found" description="The target internship is invalid or unavailable." />
+        <PageHeader
+          title={loadError ? 'Unable to Load Internship' : 'Internship Not Found'}
+          description={loadError || 'The target internship is invalid or unavailable.'}
+        />
         <Link to="/student/internships">
           <Button variant="outline" size="sm">
             <ArrowLeft className="w-4 h-4 mr-2" /> Back to Marketplace

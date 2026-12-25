@@ -164,13 +164,33 @@ const originals = {
   instituteCreate: prisma.institute.create,
   instituteUpdate: prisma.institute.update,
   auditCreate: prisma.auditLog.create,
+  transaction: prisma.$transaction,
+  profileCreate: prisma.profile.create,
 };
 
 function installMocks() {
+  (prisma as any).$transaction = async (cb: any) => cb(prisma);
+  (prisma.profile as any).create = async ({ data }: any) => {
+    const now = new Date();
+    const row = {
+      id: crypto.randomUUID(),
+      ...data,
+      createdAt: now,
+      updatedAt: now,
+    };
+    mockProfiles.set(row.id, row);
+    return row;
+  };
+
   (prisma.profile as any).findUnique = async ({ where }: any) => {
     if (where?.id) {
       const p = mockProfiles.get(where.id);
       return p ? { ...p } : null;
+    }
+    if (where?.email) {
+      for (const p of mockProfiles.values()) {
+        if (p.email === where.email) return { ...p };
+      }
     }
     return null;
   };
@@ -268,6 +288,8 @@ function restoreMocks() {
   (prisma.institute as any).create = originals.instituteCreate;
   (prisma.institute as any).update = originals.instituteUpdate;
   (prisma.auditLog as any).create = originals.auditCreate;
+  (prisma as any).$transaction = originals.transaction;
+  (prisma.profile as any).create = originals.profileCreate;
 }
 
 let server: http.Server;
@@ -530,6 +552,11 @@ describe('Stage 3A — Super Admin Institute Management CRUD', () => {
         state: 'Maharashtra',
         contactEmail: 'Office@Sit.Interora.EDU',
         contactPhone: '+91 712 222 3344',
+        dean: {
+          fullName: 'Dr. Test Dean',
+          email: 'dean.sit@interora.edu',
+          password: 'StrongDeanPassword!123',
+        },
       },
     });
 
@@ -582,6 +609,11 @@ describe('Stage 3A — Super Admin Institute Management CRUD', () => {
       body: {
         code: 'iit-main',
         name: 'Duplicate Code Campus',
+        dean: {
+          fullName: 'Dr. Dup Code',
+          email: 'dean.dupcode@interora.edu',
+          password: 'StrongDeanPassword!123',
+        },
       },
     });
     assert.equal(dupCode.status, 409);
@@ -593,6 +625,11 @@ describe('Stage 3A — Super Admin Institute Management CRUD', () => {
         code: 'UNIQUE-CODE',
         name: 'Duplicate Domain Campus',
         domain: 'ISEC.INTERORA.EDU',
+        dean: {
+          fullName: 'Dr. Dup Dom',
+          email: 'dean.dupdom@interora.edu',
+          password: 'StrongDeanPassword!123',
+        },
       },
     });
     assert.equal(dupDomain.status, 409);
@@ -605,6 +642,11 @@ describe('Stage 3A — Super Admin Institute Management CRUD', () => {
         code: 'NO-DOM-2',
         name: 'No Domain Campus Two',
         domain: '',
+        dean: {
+          fullName: 'Dr. No Dom',
+          email: 'dean.nodom@interora.edu',
+          password: 'StrongDeanPassword!123',
+        },
       },
     });
     assert.equal(noDomain.status, 201);

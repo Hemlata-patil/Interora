@@ -1,13 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { PageHeader, Card, Badge, Button, Input, EmptyState } from '@/components';
-import { initialMockTasks, type TaskRecord, type TaskStatus, type TaskPriority } from './data/mockTasks';
+import { PageHeader, Card, Badge, Button } from '@/components';
+import type { TaskRecord, TaskStatus, TaskPriority } from './data/mockTasks';
 import {
   fetchTaskDetailsBackend,
   updateStudentTaskStatusBackend,
-  createStudentTaskSubmissionBackend,
 } from '@/services/api/backendService';
-import { ArrowLeft, CheckCircle2, PlayCircle, Clock, UserCheck, AlertCircle, Calendar, Loader2 } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, PlayCircle, Loader2 } from 'lucide-react';
 
 export const TaskDetailsPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -15,26 +14,25 @@ export const TaskDetailsPage: React.FC = () => {
 
   const [task, setTask] = useState<TaskRecord | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
-  const [isUpdating, setIsUpdating] = useState<boolean>(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [, setIsUpdating] = useState<boolean>(false);
 
   const loadData = useCallback(async () => {
     if (!id) return;
     setLoading(true);
+    setLoadError(null);
     try {
       const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
-      if (isUuid) {
-        const remote = await fetchTaskDetailsBackend(id);
-        if (remote) {
-          setTask(remote);
-          return;
-        }
+      if (!isUuid) {
+        setTask(null);
+        return;
       }
-      const fallback = initialMockTasks.find((t) => t.id === id);
-      setTask(fallback || null);
+      const remote = await fetchTaskDetailsBackend(id);
+      setTask(remote || null);
     } catch (err) {
       console.error('[TaskDetailsPage] Error loading task:', err);
-      const fallback = initialMockTasks.find((t) => t.id === id);
-      setTask(fallback || null);
+      setLoadError('Unable to load task details from the backend.');
+      setTask(null);
     } finally {
       setLoading(false);
     }
@@ -64,10 +62,17 @@ export const TaskDetailsPage: React.FC = () => {
   if (!task) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Task Not Found" description="The requested task item could not be located." />
+        <PageHeader
+          title={loadError ? 'Unable to Load Task' : 'Task Not Found'}
+          description={loadError || 'The requested task item could not be located.'}
+        />
         <Card>
           <div className="p-8 text-center space-y-4">
-            <p className="text-xs text-slate-500">The task may have been removed or the task ID is invalid.</p>
+            <p className="text-xs text-slate-500">
+              {loadError
+                ? 'Please check your connection and try again.'
+                : 'The task may have been removed or the task ID is invalid.'}
+            </p>
             <Link to="/student/tasks">
               <Button variant="primary" size="sm">
                 <ArrowLeft className="w-4 h-4 mr-2" /> Back to Daily Tasks
@@ -101,15 +106,7 @@ export const TaskDetailsPage: React.FC = () => {
     try {
       const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(task.id);
       if (isUuid) {
-        // Submit proof or update status to completed
-        const res = await createStudentTaskSubmissionBackend(
-          task.id,
-          'https://github.com/student/completed-task-verification',
-          'Completed task implementation and verified results.'
-        );
-        if (!res.success) {
-          await updateStudentTaskStatusBackend(task.id, 'completed').catch(() => null);
-        }
+        await updateStudentTaskStatusBackend(task.id, 'completed');
       }
       setTask((prev) =>
         prev

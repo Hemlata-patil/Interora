@@ -183,6 +183,7 @@ export async function listTasksController(
     const tasks = await taskService.listTasks(filters, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof tasks> = {
@@ -213,6 +214,7 @@ export async function getTaskByIdController(
     const task = await taskService.getTaskById(id, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof task> = {
@@ -253,6 +255,7 @@ export async function createTaskController(
     const task = await taskService.createTask(parsed.data, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof task> = {
@@ -295,6 +298,7 @@ export async function updateTaskController(
     const task = await taskService.updateTask(id, parsed.data, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof task> = {
@@ -337,6 +341,7 @@ export async function updateTaskStatusController(
     const task = await taskService.updateTaskStatus(id, parsed.data, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof task> = {
@@ -411,6 +416,7 @@ export async function getTaskSubmissionsController(
     const submissions = await taskService.getTaskSubmissions(taskId, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof submissions> = {
@@ -457,6 +463,7 @@ export async function reviewTaskSubmissionController(
       {
         id: req.user.id,
         role: req.user.role,
+        instituteId: req.user.instituteId ?? null,
       }
     );
 

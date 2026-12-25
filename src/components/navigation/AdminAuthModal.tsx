@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ShieldCheck, Lock, AlertCircle, X, RefreshCw } from 'lucide-react';
 import {
-  isSuperAdminPreviewEnabled,
   loginSuperAdminBackend,
   logoutSuperAdminBackend,
 } from '@/services/api/superAdminService';
@@ -13,7 +12,6 @@ export interface AdminAuthModalProps {
 
 export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({ onClose }) => {
   const navigate = useNavigate();
-  const previewMode = import.meta.env.DEV === true && isSuperAdminPreviewEnabled();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -157,24 +155,6 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({ onClose }) => {
               </button>
             </div>
           </form>
-
-          {previewMode && (
-            <div className="pt-3 border-t border-slate-200 flex items-center justify-between gap-3">
-              <span className="text-[11px] font-medium text-amber-700">
-                Dev Preview Active (<code className="font-mono">VITE_SUPER_ADMIN_PREVIEW=true</code>)
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  navigate('/super-admin');
-                }}
-                className="px-3 py-1.5 text-[11px] font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-lg transition-colors cursor-pointer shrink-0"
-              >
-                Open Preview Console
-              </button>
-            </div>
-          )}
         </div>
       </div>
     </div>

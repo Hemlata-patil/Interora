@@ -4,49 +4,30 @@ import { Sidebar } from '@/components/navigation/Sidebar';
 import { Header } from '@/components/navigation/Header';
 import {
   getSuperAdminMeBackend,
-  isSuperAdminPreviewEnabled,
   type SuperAdminProfile,
 } from '@/services/api/superAdminService';
-import { AlertCircle, AlertTriangle, Home, RotateCw } from 'lucide-react';
-import { Badge, Button } from '@/components';
+import { AlertCircle, Home, RotateCw } from 'lucide-react';
+import { Button } from '@/components';
 import { getFriendlyErrorMessage } from '@/utils/friendlyError';
 
 export interface SuperAdminLayoutProps {
   children?: React.ReactNode;
 }
 
-const DEV_PREVIEW_DISPLAY_PROFILE: SuperAdminProfile = {
-  id: 'dev-preview-only',
-  email: 'dev-preview@interora.local',
-  fullName: 'Super Admin (Dev Preview)',
-  role: 'super_admin',
-  accountStatus: 'preview',
-};
-
 /**
  * Isolated protected layout for /super-admin/*.
  * Verifies session strictly against GET /api/super-admin/auth/me without
  * reading or modifying regular portal sessionStorage ('interora_auth_user_cache').
- *
- * Development-only preview access is permitted ONLY when:
- *   import.meta.env.DEV === true && import.meta.env.VITE_SUPER_ADMIN_PREVIEW === 'true'
  */
 export const SuperAdminLayout: React.FC<SuperAdminLayoutProps> = ({ children }) => {
   const navigate = useNavigate();
-  const previewMode = import.meta.env.DEV === true && isSuperAdminPreviewEnabled();
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [profile, setProfile] = useState<SuperAdminProfile | null>(
-    previewMode ? DEV_PREVIEW_DISPLAY_PROFILE : null
-  );
-  const [loading, setLoading] = useState(!previewMode);
+  const [profile, setProfile] = useState<SuperAdminProfile | null>(null);
+  const [loading, setLoading] = useState(true);
   const [sessionError, setSessionError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (previewMode) {
-      return;
-    }
-
     let isMounted = true;
 
     const verifySuperAdminSession = async () => {
@@ -74,7 +55,7 @@ export const SuperAdminLayout: React.FC<SuperAdminLayoutProps> = ({ children }) 
     return () => {
       isMounted = false;
     };
-  }, [navigate, previewMode]);
+  }, [navigate]);
 
   if (loading) {
     return (
@@ -120,7 +101,7 @@ export const SuperAdminLayout: React.FC<SuperAdminLayoutProps> = ({ children }) 
       <Sidebar
         role="super_admin"
         userName={profile?.fullName || 'Super Admin'}
-        userEmail={profile?.email || 'superadmin@interora.local'}
+        userEmail={profile?.email || ''}
         avatarUrl={profile?.avatarUrl || null}
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
@@ -133,26 +114,6 @@ export const SuperAdminLayout: React.FC<SuperAdminLayoutProps> = ({ children }) 
           onMenuToggle={() => setSidebarOpen(!sidebarOpen)}
         />
         <main className="flex-1 p-3.5 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-5">
-          {previewMode && (
-            <div className="p-3.5 sm:p-4 bg-amber-50 border border-amber-300 rounded-xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs text-amber-900 shadow-2xs">
-              <div className="flex items-start gap-2.5">
-                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                <div>
-                  <span className="font-bold uppercase tracking-wider text-amber-800">
-                    DEVELOPMENT PREVIEW
-                  </span>
-                  <p className="text-amber-800/90 mt-0.5">
-                    Local UI preview mode (<code className="font-mono">VITE_SUPER_ADMIN_PREVIEW=true</code>).
-                    No authentication token is stored, and all create/edit/status actions update local
-                    browser state only without persisting to any database.
-                  </p>
-                </div>
-              </div>
-              <Badge variant="amber" className="shrink-0 font-semibold">
-                Dev Only — Not Persisted
-              </Badge>
-            </div>
-          )}
           {children || <Outlet />}
         </main>
       </div>

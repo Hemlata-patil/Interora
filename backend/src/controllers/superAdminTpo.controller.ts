@@ -1,13 +1,9 @@
 import { Request, Response, NextFunction } from 'express';
 import * as superAdminTpoService from '../services/superAdminTpo.service';
 import {
-  createTpoSchema,
   listTposQuerySchema,
   parseSuperAdminSchema,
-  updateTpoSchema,
-  updateTpoStatusSchema,
 } from '../validators/superAdmin.validators';
-import { extractClientIp } from '../middleware/rateLimit.middleware';
 import { AppError } from '../middleware/errorHandler';
 import type { ApiError, ApiSuccess, PaginatedResponse } from '../types';
 import type { SafeTpoRecord } from '../services/superAdminTpo.service';
@@ -85,33 +81,15 @@ export async function getTpoByIdController(
 
 export async function createTpoController(
   req: Request,
-  res: Response,
+  _res: Response,
   next: NextFunction
 ): Promise<void> {
   try {
-    const actor = requireAuthenticatedSuperAdmin(req);
-
-    const parsed = parseSuperAdminSchema(createTpoSchema, req.body);
-    if (!parsed.success) {
-      const body: ApiError = {
-        success: false,
-        message: 'Validation failed',
-        errors: parsed.errors,
-      };
-      res.status(400).json(body);
-      return;
-    }
-
-    const created = await superAdminTpoService.createTpo(parsed.data, actor, {
-      ipAddress: extractClientIp(req),
-    });
-
-    const body: ApiSuccess<SafeTpoRecord> = {
-      success: true,
-      message: 'TPO account created successfully.',
-      data: created,
-    };
-    res.status(201).json(body);
+    requireAuthenticatedSuperAdmin(req);
+    throw new AppError(
+      403,
+      'Super Admin cannot create TPO accounts directly. Institute Deans manage TPO accounts for their assigned institute.'
+    );
   } catch (err) {
     next(err);
   }
@@ -119,34 +97,15 @@ export async function createTpoController(
 
 export async function updateTpoController(
   req: Request,
-  res: Response,
+  _res: Response,
   next: NextFunction
 ): Promise<void> {
   try {
-    const actor = requireAuthenticatedSuperAdmin(req);
-    const id = extractTpoId(req);
-
-    const parsed = parseSuperAdminSchema(updateTpoSchema, req.body);
-    if (!parsed.success) {
-      const body: ApiError = {
-        success: false,
-        message: 'Validation failed',
-        errors: parsed.errors,
-      };
-      res.status(400).json(body);
-      return;
-    }
-
-    const updated = await superAdminTpoService.updateTpo(id, parsed.data, actor, {
-      ipAddress: extractClientIp(req),
-    });
-
-    const body: ApiSuccess<SafeTpoRecord> = {
-      success: true,
-      message: 'TPO account updated successfully.',
-      data: updated,
-    };
-    res.status(200).json(body);
+    requireAuthenticatedSuperAdmin(req);
+    throw new AppError(
+      403,
+      'Super Admin cannot modify TPO accounts directly. Institute Deans manage TPO accounts for their assigned institute.'
+    );
   } catch (err) {
     next(err);
   }
@@ -154,37 +113,15 @@ export async function updateTpoController(
 
 export async function updateTpoStatusController(
   req: Request,
-  res: Response,
+  _res: Response,
   next: NextFunction
 ): Promise<void> {
   try {
-    const actor = requireAuthenticatedSuperAdmin(req);
-    const id = extractTpoId(req);
-
-    const parsed = parseSuperAdminSchema(updateTpoStatusSchema, req.body);
-    if (!parsed.success) {
-      const body: ApiError = {
-        success: false,
-        message: 'Validation failed',
-        errors: parsed.errors,
-      };
-      res.status(400).json(body);
-      return;
-    }
-
-    const updated = await superAdminTpoService.updateTpoStatus(id, parsed.data.status, actor, {
-      ipAddress: extractClientIp(req),
-    });
-
-    const body: ApiSuccess<SafeTpoRecord> = {
-      success: true,
-      message:
-        updated.accountStatus === 'inactive'
-          ? 'TPO account deactivated successfully.'
-          : 'TPO account activated successfully.',
-      data: updated,
-    };
-    res.status(200).json(body);
+    requireAuthenticatedSuperAdmin(req);
+    throw new AppError(
+      403,
+      'Super Admin cannot activate or deactivate TPO accounts directly. Institute Deans manage TPO accounts for their assigned institute.'
+    );
   } catch (err) {
     next(err);
   }

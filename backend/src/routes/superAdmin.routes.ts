@@ -5,7 +5,9 @@ import {
   createInstituteController,
   getInstituteByIdController,
   listInstitutesController,
+  replaceInstituteDeanController,
   updateInstituteController,
+  updateInstituteDeanStatusController,
   updateInstituteStatusController,
 } from '../controllers/superAdminInstitute.controller';
 import {
@@ -36,6 +38,8 @@ superAdminRouter.get('/institutes/:id', getInstituteByIdController);
 superAdminRouter.post('/institutes', createInstituteController);
 superAdminRouter.patch('/institutes/:id', updateInstituteController);
 superAdminRouter.patch('/institutes/:id/status', updateInstituteStatusController);
+superAdminRouter.post('/institutes/:id/dean/replace', replaceInstituteDeanController);
+superAdminRouter.patch('/institutes/:id/dean/status', updateInstituteDeanStatusController);
 
 // ── Stage 4A: Institute-Scoped TPO Management CRUD ───────────────────────────
 superAdminRouter.get('/tpos', listTposController);

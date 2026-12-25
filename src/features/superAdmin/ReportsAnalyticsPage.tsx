@@ -1,115 +1,100 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { BarChart3, RefreshCw } from 'lucide-react';
+import { Alert, Button, Card, EmptyState, LoadingState, PageHeader } from '@/components';
 import {
-  PageHeader,
-  Card,
-  Table,
-  Badge,
-  ProgressBar,
-  StatCard,
-  type Column,
-} from '@/components';
-import { BarChart3, Building2, Users, Award } from 'lucide-react';
-import { fetchPlatformReportsPreview } from '@/services/api/superAdminService';
-import type { PreviewInstituteReportRow } from '@/features/superAdmin/previewData';
-import { PreviewModeBanner } from './components/PreviewModeBanner';
+  fetchSuperAdminOverviewLive,
+  type LiveSuperAdminOverviewData,
+} from '@/services/api/superAdminService';
 
 export const ReportsAnalyticsPage: React.FC = () => {
-  const [rows, setRows] = useState<PreviewInstituteReportRow[]>([]);
+  const [data, setData] = useState<LiveSuperAdminOverviewData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    void fetchPlatformReportsPreview().then((res) => setRows(res.data));
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setData(await fetchSuperAdminOverviewLive());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load platform analytics.');
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const totals = rows.reduce(
-    (acc, r) => ({
-      students: acc.students + r.students,
-      activeAssignments: acc.activeAssignments + r.activeAssignments,
-      pposOffered: acc.pposOffered + r.pposOffered,
-    }),
-    { students: 0, activeAssignments: 0, pposOffered: 0 }
-  );
-
-  const columns: Column<PreviewInstituteReportRow>[] = [
-    {
-      header: 'Institute / Bucket',
-      cell: (row) => (
-        <div>
-          <p className="font-semibold text-slate-900">{row.instituteName}</p>
-          <span className="font-mono text-[11px] text-slate-500">{row.instituteCode}</span>
-        </div>
-      ),
-    },
-    {
-      header: 'Cohort Counts',
-      cell: (row) => (
-        <span className="text-xs text-slate-700">
-          {row.students} Students • {row.faculty} Faculty • {row.hods} HOD • {row.tpos} TPO
-        </span>
-      ),
-    },
-    {
-      header: 'Active Internships',
-      cell: (row) => <span className="text-xs font-semibold text-slate-800">{row.activeAssignments}</span>,
-    },
-    {
-      header: 'PPOs Offered',
-      cell: (row) => <Badge variant="emerald">{row.pposOffered}</Badge>,
-    },
-    {
-      header: 'Placement Rate',
-      cell: (row) => (
-        <div className="w-36 space-y-1">
-          <div className="flex justify-between text-[11px] font-semibold text-slate-700">
-            <span>{row.placementRatePct}%</span>
-          </div>
-          <ProgressBar progress={row.placementRatePct} />
-        </div>
-      ),
-    },
-  ];
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   return (
     <div className="space-y-6 max-w-6xl mx-auto pb-8">
       <PageHeader
-        title="Group Reports & Analytics"
-        description="Cross-institute placement metrics, cohort totals, and pre-backfill legacy record visibility."
+        title="Reports & Analytics"
+        description="Real database-backed platform summary metrics."
+        action={
+          <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
+            <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${loading ? 'animate-spin' : ''}`} />
+            Refresh
+          </Button>
+        }
       />
 
-      <PreviewModeBanner
-        futureEndpoint="GET /api/super-admin/reports/summary"
-        note="Includes an explicit Unassigned / Legacy bucket until multi-institute data backfill."
-      />
+      {error && <Alert type="error">{error}</Alert>}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          title="Institutes & Buckets"
-          value={rows.length}
-          description="Including legacy bucket"
-          icon={Building2}
-        />
-        <StatCard
-          title="Total Students (Preview)"
-          value={totals.students}
-          description="Across all campuses"
-          icon={Users}
-        />
-        <StatCard
-          title="Active Internships"
-          value={totals.activeAssignments}
-          description="Ongoing placements"
-          icon={BarChart3}
-        />
-        <StatCard
-          title="PPO Offers"
-          value={totals.pposOffered}
-          description="Pre-placement conversions"
-          icon={Award}
-        />
-      </div>
+      {loading ? (
+        <LoadingState message="Loading analytics..." />
+      ) : error ? (
+        <Card className="p-6">
+          <EmptyState
+            icon={<BarChart3 className="w-6 h-6" />}
+            title="Unable to Load Reports"
+            description="Check backend connectivity and try again."
+            action={
+              <Button variant="outline" size="sm" onClick={() => void load()}>
+                Retry
+              </Button>
+            }
+          />
+        </Card>
+      ) : data?.isEmpty ? (
+        <Card className="p-6">
+          <EmptyState
+            icon={<BarChart3 className="w-6 h-6" />}
+            title="No report data available."
+            description="Metrics will appear once institutes, users, postings, and applications exist."
+          />
+        </Card>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <Card className="p-4">
+              <p className="text-xs font-medium text-slate-500 uppercase">Institutes</p>
+              <p className="text-2xl font-bold text-slate-900 mt-1">{data?.institutes.total ?? 0}</p>
+            </Card>
+            <Card className="p-4">
+              <p className="text-xs font-medium text-slate-500 uppercase">Companies</p>
+              <p className="text-2xl font-bold text-slate-900 mt-1">{data?.companies.total ?? 0}</p>
+            </Card>
+            <Card className="p-4">
+              <p className="text-xs font-medium text-slate-500 uppercase">Internship Postings</p>
+              <p className="text-2xl font-bold text-slate-900 mt-1">{data?.postings.total ?? 0}</p>
+            </Card>
+            <Card className="p-4">
+              <p className="text-xs font-medium text-slate-500 uppercase">Applications</p>
+              <p className="text-2xl font-bold text-slate-900 mt-1">{data?.applications.total ?? 0}</p>
+            </Card>
+          </div>
 
-      <Card title="Institute-Wise Breakdown (Preview)">
-        <Table columns={columns} data={rows} keyExtractor={(row) => row.instituteId} />
-      </Card>
+          <Card className="p-6">
+            <EmptyState
+              icon={<BarChart3 className="w-6 h-6" />}
+              title="Per-Institute Comparative Reports Pending Backend API"
+              description="Fabricated institute comparison rows and placeholder charts have been removed."
+            />
+          </Card>
+        </>
+      )}
     </div>
   );
 };

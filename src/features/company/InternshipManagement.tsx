@@ -28,25 +28,6 @@ export interface InternshipItem {
   milestones?: { id: string; title: string; goal: string; targetDate: string }[];
 }
 
-export const initialCompanyInternships: InternshipItem[] = [
-  {
-    id: 'int-comp-1',
-    title: 'Frontend React Developer Intern',
-    domain: 'Software & Cloud Services',
-    duration: '3 Months',
-    stipend: '₹15,000 / month',
-    requiredSkills: 'React, TypeScript, Tailwind CSS',
-    description: 'We are seeking a passionate Frontend Intern to help build responsive web apps.',
-    eligibility: 'B.Tech/BE Computer Science students in 3rd/4th year.',
-    status: 'published',
-    applicationDeadline: '2026-09-15',
-    applicationCount: 14,
-    location: 'Bangalore / Remote',
-    internshipType: 'Full-time',
-    positions: '2 Positions',
-  },
-];
-
 type ViewState = 'LIST' | 'CREATE' | 'EDIT' | 'VIEW';
 
 export const InternshipManagement: React.FC = () => {

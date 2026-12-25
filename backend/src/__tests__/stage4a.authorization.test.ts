@@ -35,7 +35,11 @@ interface TestProfile {
   role: AppRole;
   accountStatus: AccountStatus;
   tokenVersion: number;
+  instituteId?: string | null;
+  institute?: { status: 'active' | 'inactive' } | null;
 }
+
+const TEST_INSTITUTE_ID = crypto.randomUUID();
 
 const TPO_ID = crypto.randomUUID();
 const ADMIN_ID = crypto.randomUUID();
@@ -56,17 +60,17 @@ const RANDOM_GUESSED_UUID_2 = crypto.randomUUID();
 const SHARED_RECORD_ID = crypto.randomUUID();
 
 const PROFILES = new Map<string, TestProfile>([
-  [TPO_ID, { id: TPO_ID, email: 'tpo@inst.test', role: AppRole.tpo, accountStatus: AccountStatus.active, tokenVersion: 0 }],
-  [ADMIN_ID, { id: ADMIN_ID, email: 'admin@inst.test', role: AppRole.admin, accountStatus: AccountStatus.active, tokenVersion: 0 }],
-  [STUDENT_OWNER_ID, { id: STUDENT_OWNER_ID, email: 'student1@inst.test', role: AppRole.student, accountStatus: AccountStatus.active, tokenVersion: 0 }],
-  [STUDENT_OTHER_ID, { id: STUDENT_OTHER_ID, email: 'student2@inst.test', role: AppRole.student, accountStatus: AccountStatus.active, tokenVersion: 0 }],
+  [TPO_ID, { id: TPO_ID, email: 'tpo@inst.test', role: AppRole.tpo, accountStatus: AccountStatus.active, tokenVersion: 0, instituteId: TEST_INSTITUTE_ID, institute: { status: 'active' } }],
+  [ADMIN_ID, { id: ADMIN_ID, email: 'admin@inst.test', role: AppRole.admin, accountStatus: AccountStatus.active, tokenVersion: 0, instituteId: TEST_INSTITUTE_ID, institute: { status: 'active' } }],
+  [STUDENT_OWNER_ID, { id: STUDENT_OWNER_ID, email: 'student1@inst.test', role: AppRole.student, accountStatus: AccountStatus.active, tokenVersion: 0, instituteId: TEST_INSTITUTE_ID, institute: { status: 'active' } }],
+  [STUDENT_OTHER_ID, { id: STUDENT_OTHER_ID, email: 'student2@inst.test', role: AppRole.student, accountStatus: AccountStatus.active, tokenVersion: 0, instituteId: TEST_INSTITUTE_ID, institute: { status: 'active' } }],
   [COMPANY_OWNER_ID, { id: COMPANY_OWNER_ID, email: 'comp1@corp.test', role: AppRole.company, accountStatus: AccountStatus.active, tokenVersion: 0 }],
   [COMPANY_OTHER_ID, { id: COMPANY_OTHER_ID, email: 'comp2@corp.test', role: AppRole.company, accountStatus: AccountStatus.active, tokenVersion: 0 }],
-  [FACULTY_ASSIGNED_ID, { id: FACULTY_ASSIGNED_ID, email: 'fac1@inst.test', role: AppRole.faculty, accountStatus: AccountStatus.active, tokenVersion: 0 }],
-  [FACULTY_OTHER_ID, { id: FACULTY_OTHER_ID, email: 'fac2@inst.test', role: AppRole.faculty, accountStatus: AccountStatus.active, tokenVersion: 0 }],
+  [FACULTY_ASSIGNED_ID, { id: FACULTY_ASSIGNED_ID, email: 'fac1@inst.test', role: AppRole.faculty, accountStatus: AccountStatus.active, tokenVersion: 0, instituteId: TEST_INSTITUTE_ID, institute: { status: 'active' } }],
+  [FACULTY_OTHER_ID, { id: FACULTY_OTHER_ID, email: 'fac2@inst.test', role: AppRole.faculty, accountStatus: AccountStatus.active, tokenVersion: 0, instituteId: TEST_INSTITUTE_ID, institute: { status: 'active' } }],
   [MENTOR_ASSIGNED_ID, { id: MENTOR_ASSIGNED_ID, email: 'mentor1@corp.test', role: AppRole.mentor, accountStatus: AccountStatus.active, tokenVersion: 0 }],
   [MENTOR_OTHER_ID, { id: MENTOR_OTHER_ID, email: 'mentor2@corp.test', role: AppRole.mentor, accountStatus: AccountStatus.active, tokenVersion: 0 }],
-  [HOD_ID, { id: HOD_ID, email: 'hod@inst.test', role: AppRole.hod, accountStatus: AccountStatus.active, tokenVersion: 0 }],
+  [HOD_ID, { id: HOD_ID, email: 'hod@inst.test', role: AppRole.hod, accountStatus: AccountStatus.active, tokenVersion: 0, instituteId: TEST_INSTITUTE_ID, institute: { status: 'active' } }],
 ]);
 
 const SAMPLE_APPLICATION = {
@@ -110,7 +114,7 @@ const SAMPLE_APPLICATION = {
     cgpa: 8.5,
     skills: ['TypeScript'],
     resumeUrl: null,
-    department: { id: crypto.randomUUID(), code: 'CSE', name: 'Computer Science' },
+    department: { id: crypto.randomUUID(), code: 'CSE', name: 'Computer Science', instituteId: TEST_INSTITUTE_ID },
     profile: { id: STUDENT_OWNER_ID, fullName: 'Student One', email: 'student1@inst.test', phone: null, avatarUrl: null },
   },
 };
@@ -163,6 +167,7 @@ describe('Stage 4A — TPO Default-Deny Authorization & UUID Guessing Protection
   let dbLookupCountForTarget = 0;
 
   const origProfileFindUnique = prisma.profile.findUnique;
+  const origInstituteFindUnique = prisma.institute.findUnique;
   const origAppFindUnique = prisma.studentApplication.findUnique;
   const origAssignFindUnique = prisma.internshipAssignment.findUnique;
   const origAssignFindMany = prisma.internshipAssignment.findMany;
@@ -182,6 +187,11 @@ describe('Stage 4A — TPO Default-Deny Authorization & UUID Guessing Protection
   before(async () => {
     (prisma.profile as any).findUnique = async ({ where }: any) => {
       if (where?.id) return PROFILES.get(where.id) ?? null;
+      return null;
+    };
+
+    (prisma.institute as any).findUnique = async ({ where }: any) => {
+      if (where?.id === TEST_INSTITUTE_ID) return { id: TEST_INSTITUTE_ID, status: 'active' };
       return null;
     };
 
@@ -242,6 +252,7 @@ describe('Stage 4A — TPO Default-Deny Authorization & UUID Guessing Protection
 
   after(async () => {
     (prisma.profile as any).findUnique = origProfileFindUnique;
+    (prisma.institute as any).findUnique = origInstituteFindUnique;
     (prisma.studentApplication as any).findUnique = origAppFindUnique;
     (prisma.internshipAssignment as any).findUnique = origAssignFindUnique;
     (prisma.internshipAssignment as any).findMany = origAssignFindMany;

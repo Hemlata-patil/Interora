@@ -4,10 +4,9 @@ import {
   calculateMilestoneProgress,
   calculateOverallProgress,
   calculateOverallEvaluationScore,
-  type MilestoneRecord,
-  type EvaluationRecord,
-} from './data/mockMilestones';
-import { Compass, CheckCircle2, Clock, Calendar, Award, UserCheck, ShieldCheck, Sparkles } from 'lucide-react';
+} from './utils/milestoneMetrics';
+import type { MilestoneRecord, EvaluationRecord } from './data/mockMilestones';
+import { Compass, CheckCircle2, Clock, Award, ShieldCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import {
   fetchActiveStudentInternshipBackend,
@@ -71,9 +70,9 @@ export const MilestonesPage: React.FC = () => {
           problemSolving: Math.min(10, Math.round(Number(e.rating || 4) * 2)),
           communication: Math.min(10, Math.round(Number(e.rating || 4) * 2)),
           professionalism: Math.min(10, Math.round(Number(e.rating || 4) * 2)),
-          feedback: e.feedback || 'Consistent performance across sprint deliverables.',
-          strengths: ['API integration', 'Problem solving', 'Timely submissions'],
-          areasForImprovement: ['Deeper unit test coverage'],
+          feedback: e.feedback || '',
+          strengths: [],
+          areasForImprovement: [],
         }));
         setEvaluations(mappedEvals);
       } else if (!act) {

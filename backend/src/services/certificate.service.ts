@@ -2,6 +2,11 @@ import { Prisma, CertificateStatus } from '@prisma/client';
 import crypto from 'crypto';
 import prisma from './prisma.service';
 import { AppError } from '../middleware/errorHandler';
+import {
+  assertAdminSameInstituteByAssignment,
+  assertAdminSameInstituteByStudent,
+  resolveCallerActiveInstituteId,
+} from '../utils/instituteScope';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types & Interfaces
@@ -10,6 +15,7 @@ import { AppError } from '../middleware/errorHandler';
 export interface UserContext {
   id: string;
   role: string;
+  instituteId?: string | null;
 }
 
 export interface IssueCertificateInput {
@@ -209,7 +215,14 @@ export async function verifyCertificateReadAccess(
   },
   user: UserContext
 ): Promise<void> {
-  if (user.role === 'admin') return;
+  if (user.role === 'admin') {
+    await assertAdminSameInstituteByStudent(
+      user,
+      certificate.studentId,
+      'You are not authorized to view certificates from another institute.'
+    );
+    return;
+  }
 
   if (user.role === 'student') {
     if (certificate.studentId !== user.id) {
@@ -286,7 +299,13 @@ export async function listCertificates(
     }
   } else if (user.role === 'mentor') {
     where.assignment = { industryMentorId: user.id };
-  } else if (user.role !== 'admin') {
+  } else if (user.role === 'admin') {
+    const callerInstituteId = await resolveCallerActiveInstituteId(user);
+    (where as Record<string, any>).student = {
+      ...(typeof where.student === 'object' && where.student !== null ? (where.student as Record<string, any>) : {}),
+      department: { instituteId: callerInstituteId },
+    };
+  } else {
     throw new AppError(403, 'You do not have permission to view certificates.');
   }
 
@@ -363,9 +382,16 @@ export async function issueCertificate(
     throw new AppError(404, 'Internship assignment not found.');
   }
 
-  // 2. Validate company ownership
+  // 2. Validate company ownership / admin institute scope
   if (user.role === 'company' && assignment.companyId !== user.id) {
     throw new AppError(403, 'You can only issue certificates for internship assignments hosted by your company.');
+  }
+  if (user.role === 'admin') {
+    await assertAdminSameInstituteByAssignment(
+      user,
+      assignment.id,
+      'You are not authorized to issue certificates for another institute.'
+    );
   }
 
   // 3. Verify uniqueness on assignmentId (@@unique([assignmentId]))
@@ -423,14 +449,15 @@ export async function updateCertificate(
   input: UpdateCertificateInput,
   user: UserContext
 ) {
-  if (user.role === 'student') {
-    throw new AppError(403, 'Students are not authorized to update certificates.');
+  if (user.role !== 'company' && user.role !== 'admin') {
+    throw new AppError(403, 'Only issuing companies and administrators can update certificates.');
   }
 
   const cert = await prisma.certificate.findUnique({
     where: { id },
     select: {
       id: true,
+      studentId: true,
       companyId: true,
       status: true,
     },
@@ -442,6 +469,13 @@ export async function updateCertificate(
 
   if (user.role === 'company' && cert.companyId !== user.id) {
     throw new AppError(403, 'You can only update certificates issued by your company.');
+  }
+  if (user.role === 'admin') {
+    await assertAdminSameInstituteByStudent(
+      user,
+      cert.studentId,
+      'You are not authorized to update certificates from another institute.'
+    );
   }
 
   const data: Prisma.CertificateUpdateInput = {};
@@ -504,6 +538,7 @@ export async function revokeCertificate(
     where: { id },
     select: {
       id: true,
+      studentId: true,
       companyId: true,
       status: true,
       certificateNumber: true,
@@ -516,6 +551,13 @@ export async function revokeCertificate(
 
   if (user.role === 'company' && cert.companyId !== user.id) {
     throw new AppError(403, 'You can only revoke certificates issued by your company.');
+  }
+  if (user.role === 'admin') {
+    await assertAdminSameInstituteByStudent(
+      user,
+      cert.studentId,
+      'You are not authorized to revoke certificates from another institute.'
+    );
   }
 
   if (cert.status === 'revoked') {
@@ -638,6 +680,13 @@ export async function listCertificateVerificationLogs(
 
   if (user.role !== 'admin' && user.role !== 'company' && user.role !== 'student') {
     throw new AppError(403, 'You do not have permission to view verification logs.');
+  }
+  if (user.role === 'admin') {
+    await assertAdminSameInstituteByStudent(
+      user,
+      cert.studentId,
+      'You are not authorized to view certificate verification logs from another institute.'
+    );
   }
 
   return prisma.certificateVerificationLog.findMany({

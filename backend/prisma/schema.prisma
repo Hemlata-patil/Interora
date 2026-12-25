@@ -18,6 +18,7 @@ enum AppRole {
   admin
   hod
   tpo
+  dean
   super_admin
 }
 
@@ -250,19 +251,20 @@ model Institute {
 
 model Department {
   id                 String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  code               String           @unique @db.VarChar(20)
+  code               String           @db.VarChar(20)
   name               String           @db.VarChar(150)
   program            String           @default("B.Tech") @db.VarChar(50)
-  instituteId        String?          @map("institute_id") @db.Uuid
+  instituteId        String           @map("institute_id") @db.Uuid
   headOfDepartmentId String?          @map("head_of_department_id") @db.Uuid
   createdAt          DateTime         @default(now()) @map("created_at")
   updatedAt          DateTime         @default(now()) @updatedAt @map("updated_at")
 
-  institute        Institute?       @relation("InstituteDepartments", fields: [instituteId], references: [id], onDelete: Restrict)
+  institute        Institute        @relation("InstituteDepartments", fields: [instituteId], references: [id], onDelete: Restrict)
   headOfDepartment Profile?         @relation("HOD", fields: [headOfDepartmentId], references: [id], onDelete: SetNull)
   students         StudentProfile[]
   facultyMembers   FacultyProfile[]
 
+  @@unique([instituteId, code], map: "departments_institute_id_code_key")
   @@index([instituteId], name: "idx_departments_institute")
   @@map("departments")
 }

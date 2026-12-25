@@ -29,6 +29,8 @@ import facultyRouter from './faculty.routes';
 import mentorRouter from './mentor.routes';
 import companyRouter from './company.routes';
 import hodRouter from './hod.routes';
+import deanRouter from './dean.routes';
+import tpoRouter from './tpo.routes';
 import { getPostingApplicationsController } from '../controllers/application.controller';
 import { getAssignmentAttendanceController } from '../controllers/attendance.controller';
 import { authenticate, requireRole } from '../middleware/auth.middleware';
@@ -56,6 +58,12 @@ router.use('/super-admin', superAdminRouter);
 
 // ── Public active-institute discovery (registration) ─────────────────────────
 router.use('/institutes', institutePublicRouter);
+
+// ── Stage 5: Dean / Institute Admin routes ───────────────────────────────────
+router.use('/dean', deanRouter);
+
+// ── Institute-scoped read-only TPO placement operations routes ───────────────
+router.use('/tpo', tpoRouter);
 
 // ── Department management ─────────────────────────────────────────────────────
 router.use('/departments', departmentRouter);

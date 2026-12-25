@@ -2,14 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { PageHeader, Card, Button, Input, Badge, Alert } from '@/components';
 import { Building2, Mail, Phone, Globe, UploadCloud, CheckCircle2, AlertCircle, Clock, X, Save, Edit3, User } from 'lucide-react';
 import { getCurrentUserBackend, updateCompanyProfileBackend } from '@/services/api/backendService';
-import { mockCompanyProfile, setMockCompanyProfile } from '../faculty/mockData';
 import type { CompanyProfileData } from '../faculty/mockData';
 
-// Export a getter so dashboard can access the current mock state
-export const getMockCompanyProfile = () => mockCompanyProfile;
-
 export const CompanyProfile: React.FC = () => {
-  const [profile, setProfile] = useState<CompanyProfileData | null>(mockCompanyProfile);
+  const [profile, setProfile] = useState<CompanyProfileData | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   
@@ -73,7 +69,7 @@ export const CompanyProfile: React.FC = () => {
       } catch (err) {
         console.warn('[CompanyProfile] Error loading backend user profile:', err);
       }
-      setProfile(mockCompanyProfile);
+      setProfile(null);
     }
     loadProfile();
   }, []);
@@ -141,7 +137,6 @@ export const CompanyProfile: React.FC = () => {
       verificationStatus: profile?.verificationStatus || 'pending'
     };
     
-    setMockCompanyProfile(newProfile); // update global mock
     setProfile(newProfile);
     setIsCreating(false);
     setIsEditing(false);

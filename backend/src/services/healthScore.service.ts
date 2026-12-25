@@ -1,6 +1,7 @@
 import { Prisma, RiskLevel } from '@prisma/client';
 import prisma from './prisma.service';
 import { AppError } from '../middleware/errorHandler';
+import { assertAdminSameInstituteByAssignment, resolveCallerActiveInstituteId } from '../utils/instituteScope';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types & Interfaces
@@ -43,6 +44,7 @@ export interface RiskFlagFilters {
 export interface UserContext {
   id: string;
   role: string;
+  instituteId?: string | null;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -200,7 +202,13 @@ export async function listHealthScoreSnapshots(
     ];
   } else if (user.role === 'mentor') {
     assignmentWhere.industryMentorId = user.id;
-  } else if (user.role !== 'admin') {
+  } else if (user.role === 'admin') {
+    const callerInstituteId = await resolveCallerActiveInstituteId(user);
+    (where as Record<string, any>).assignment = {
+      ...(typeof where.assignment === 'object' && where.assignment !== null ? (where.assignment as Record<string, any>) : {}),
+      student: { department: { instituteId: callerInstituteId } },
+    };
+  } else {
     throw new AppError(403, 'You do not have permission to view health score snapshots.');
   }
 
@@ -307,6 +315,10 @@ export async function getHealthScoreSnapshotById(id: string, user: UserContext) 
     throw new AppError(403, 'You are not authorized to view this health score snapshot.');
   }
 
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, assignment.id);
+  }
+
   return snapshot;
 }
 
@@ -363,6 +375,10 @@ export async function calculateAndSaveHealthScore(
 
   if (!isCompany && !isFaculty && !isMentor && !isAdmin) {
     throw new AppError(403, 'You are not authorized to calculate health scores for this assignment.');
+  }
+
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, assignment.id);
   }
 
   const targetDate = normalizeDate(input.snapshotDate);
@@ -552,7 +568,13 @@ export async function listRiskFlags(
     assignmentWhere.facultyMentorId = user.id;
   } else if (user.role === 'mentor') {
     assignmentWhere.industryMentorId = user.id;
-  } else if (user.role !== 'admin') {
+  } else if (user.role === 'admin') {
+    const callerInstituteId = await resolveCallerActiveInstituteId(user);
+    (where as Record<string, any>).assignment = {
+      ...(typeof where.assignment === 'object' && where.assignment !== null ? (where.assignment as Record<string, any>) : {}),
+      student: { department: { instituteId: callerInstituteId } },
+    };
+  } else {
     throw new AppError(403, 'You do not have permission to view risk flags.');
   }
 
@@ -649,6 +671,10 @@ export async function getRiskFlagById(id: string, user: UserContext) {
     throw new AppError(403, 'You are not authorized to view this risk flag.');
   }
 
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, assignment.id);
+  }
+
   return flag;
 }
 
@@ -690,6 +716,10 @@ export async function createRiskFlag(
 
   if (!isCompany && !isFaculty && !isMentor && !isAdmin) {
     throw new AppError(403, 'You are not authorized to raise risk flags for this assignment.');
+  }
+
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, assignment.id);
   }
 
   // Prevent duplicate unresolved risk flags for the same assignment and reason
@@ -763,6 +793,10 @@ export async function updateRiskFlag(
 
   if (!isCompany && !isFaculty && !isMentor && !isAdmin) {
     throw new AppError(403, 'You are not authorized to update this risk flag.');
+  }
+
+  if (isAdmin) {
+    await assertAdminSameInstituteByAssignment(user, flag.assignmentId);
   }
 
   const data: Prisma.RiskFlagUpdateInput = {};

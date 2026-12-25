@@ -19,7 +19,13 @@ export const CompanyLayout: React.FC<{ children?: React.ReactNode }> = ({ childr
 );
 
 export const AdminLayout: React.FC<{ children?: React.ReactNode }> = ({ children }) => (
-  <AppLayout role="admin">{children || <Outlet />}</AppLayout>
+  <AppLayout role="admin" allowedRoles={['admin', 'dean']}>
+    {children || <Outlet />}
+  </AppLayout>
+);
+
+export const TpoLayout: React.FC<{ children?: React.ReactNode }> = ({ children }) => (
+  <AppLayout role="tpo">{children || <Outlet />}</AppLayout>
 );
 
 export const MentorLayout: React.FC<{ children?: React.ReactNode }> = ({ children }) => (

@@ -10,7 +10,6 @@ import {
   reviewCompanyTaskSubmissionBackend,
   updateCompanyTaskStatusBackend 
 } from '@/services/api/backendService';
-import { mockCompanyTasks, mockFacultyStudents, mockCompanyInternships } from '../faculty/mockData';
 import type { 
   StudentTaskExecution,
   TaskStatus,
@@ -125,13 +124,12 @@ export const CompanyTasks: React.FC = () => {
         });
         setTasks(mapped);
       } else {
-        // Fallback to mock data if database currently has 0 tasks
-        setTasks(mockCompanyTasks);
+        setTasks([]);
       }
     } catch (err: any) {
       console.error('[CompanyTasks] Error loading tasks:', err);
       setError('Failed to load tasks from backend.');
-      setTasks(mockCompanyTasks);
+      setTasks([]);
     } finally {
       setLoading(false);
     }
@@ -146,7 +144,7 @@ export const CompanyTasks: React.FC = () => {
     const map = new Map<string, string>();
     tasks.forEach(t => {
       if (t.internId) {
-        map.set(t.internId, t.studentName || mockFacultyStudents.find(s => s.id === t.internId)?.studentName || 'Intern');
+        map.set(t.internId, t.studentName || 'Intern');
       }
     });
     return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
@@ -155,8 +153,8 @@ export const CompanyTasks: React.FC = () => {
   // Filter tasks
   const filteredTasks = useMemo(() => {
     return tasks.filter(task => {
-      const studentName = task.studentName || mockFacultyStudents.find(s => s.id === task.internId)?.studentName || '';
-      const taskTitle = task.title || mockCompanyInternships.find(i => i.id === task.internshipId)?.taskPlan?.find(p => p.id === task.taskPlanId)?.title || 'Task';
+      const studentName = task.studentName || '';
+      const taskTitle = task.title || 'Task';
       const matchesSearch = 
         taskTitle.toLowerCase().includes(searchTerm.toLowerCase()) || 
         studentName.toLowerCase().includes(searchTerm.toLowerCase());
@@ -314,9 +312,9 @@ export const CompanyTasks: React.FC = () => {
   };
 
   if (selectedTask) {
-    const studentName = selectedTask.studentName || mockFacultyStudents.find(s => s.id === selectedTask.internId)?.studentName || 'Intern';
-    const taskTitle = selectedTask.title || mockCompanyInternships.find(i => i.id === selectedTask.internshipId)?.taskPlan?.find(p => p.id === selectedTask.taskPlanId)?.title || 'Task';
-    const taskDesc = selectedTask.description || mockCompanyInternships.find(i => i.id === selectedTask.internshipId)?.taskPlan?.find(p => p.id === selectedTask.taskPlanId)?.description || 'No description provided.';
+    const studentName = selectedTask.studentName || 'Intern';
+    const taskTitle = selectedTask.title || 'Task';
+    const taskDesc = selectedTask.description || 'No description provided.';
     
     return (
       <div className="space-y-6 max-w-4xl mx-auto pb-8 animate-in fade-in slide-in-from-bottom-2">
@@ -581,8 +579,8 @@ export const CompanyTasks: React.FC = () => {
               <tbody className="divide-y divide-slate-100">
                 {filteredTasks.length > 0 ? (
                   filteredTasks.map(task => {
-                    const studentName = task.studentName || mockFacultyStudents.find(s => s.id === task.internId)?.studentName || 'Unknown Intern';
-                    const taskTitle = task.title || mockCompanyInternships.find(i => i.id === task.internshipId)?.taskPlan?.find(p => p.id === task.taskPlanId)?.title || 'Task Plan';
+                    const studentName = task.studentName || 'Unknown Intern';
+                    const taskTitle = task.title || 'Task Plan';
 
                     return (
                       <tr 

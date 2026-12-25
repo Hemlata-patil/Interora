@@ -8,7 +8,6 @@ import {
   fetchInternshipPostingsBackend,
   type CompanyMentorBackendRecord 
 } from '@/services/api/backendService';
-import { mockCompanyMentors, mockCompanyInternships } from '../faculty/mockData';
 
 export const MentorManagement: React.FC = () => {
   const [mentors, setMentors] = useState<CompanyMentorBackendRecord[]>([]);
@@ -44,28 +43,13 @@ export const MentorManagement: React.FC = () => {
         fetchInternshipPostingsBackend(),
       ]);
 
-      if (mentorList && mentorList.length > 0) {
-        setMentors(mentorList);
-      } else {
-        // Fallback to mock data if empty initially
-        const mappedMock = mockCompanyMentors.map(m => ({
-          ...m,
-          expertiseAreas: [],
-          assignedInternships: []
-        }));
-        setMentors(mappedMock as any);
-      }
-
-      if (postingList && postingList.length > 0) {
-        setInternships(postingList);
-      } else {
-        setInternships(mockCompanyInternships);
-      }
+      setMentors(mentorList || []);
+      setInternships(postingList || []);
     } catch (err: any) {
       console.error('[MentorManagement] Error loading data:', err);
       setError('Failed to load mentors.');
-      setMentors(mockCompanyMentors as any);
-      setInternships(mockCompanyInternships);
+      setMentors([]);
+      setInternships([]);
     } finally {
       setLoading(false);
     }

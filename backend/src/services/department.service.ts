@@ -12,7 +12,7 @@ export interface DepartmentRecord {
   code: string;
   name: string;
   program: string;
-  instituteId: string | null;
+  instituteId: string;
   headOfDepartmentId: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -126,8 +126,7 @@ export async function getDepartmentById(
 
 /**
  * Creates a new department within the caller's institute.
- * Uses findFirst({ instituteId, code }) for compatibility before and after
- * Stage 4B-2D replaces global Department.code @unique with @@unique([instituteId, code]).
+ * Scoped uniqueness is enforced by @@unique([instituteId, code]).
  */
 export async function createDepartment(
   input: CreateDepartmentInput,
@@ -170,7 +169,7 @@ export async function createDepartment(
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
       throw new AppError(
         409,
-        `Department with code '${trimmedCode}' already exists. (Cross-institute duplicate codes require Stage 4B-2D composite unique migration.)`
+        `Department with code '${trimmedCode}' already exists in this institute.`
       );
     }
     throw err;
@@ -239,7 +238,7 @@ export async function updateDepartment(
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
       throw new AppError(
         409,
-        `Department code conflict. (Cross-institute duplicate codes require Stage 4B-2D composite unique migration.)`
+        `Department with code '${codeToUpdate ?? department.code}' already exists in this institute.`
       );
     }
     throw err;

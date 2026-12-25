@@ -6,6 +6,7 @@ export type UserRole =
   | 'admin'
   | 'hod'
   | 'tpo'
+  | 'dean'
   | 'super_admin';
 
 export interface UserProfile {

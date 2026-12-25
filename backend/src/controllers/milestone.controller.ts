@@ -143,6 +143,7 @@ export async function listMilestonesController(
     const milestones = await milestoneService.listMilestones(filters, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof milestones> = {
@@ -173,6 +174,7 @@ export async function getMilestoneByIdController(
     const milestone = await milestoneService.getMilestoneById(id, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof milestone> = {
@@ -213,6 +215,7 @@ export async function createMilestoneController(
     const milestone = await milestoneService.createMilestone(parsed.data, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof milestone> = {
@@ -255,6 +258,7 @@ export async function updateMilestoneController(
     const milestone = await milestoneService.updateMilestone(id, parsed.data, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof milestone> = {
@@ -297,6 +301,7 @@ export async function updateMilestoneStatusController(
     const milestone = await milestoneService.updateMilestoneStatus(id, parsed.data, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof milestone> = {
@@ -328,6 +333,7 @@ export async function deleteMilestoneController(
     const result = await milestoneService.deleteMilestone(id, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof result> = {

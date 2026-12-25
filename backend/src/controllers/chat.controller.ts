@@ -82,6 +82,7 @@ export async function listConversationsController(
     const conversations = await chatService.listUserConversations({
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof conversations> = {
@@ -110,6 +111,7 @@ export async function getChatMentorsController(
     const mentors = await chatService.getStudentMentorContacts({
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof mentors> = {
@@ -139,6 +141,7 @@ export async function getConversationByIdController(
     const conversation = await chatService.getConversationById(id, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof conversation> = {
@@ -168,6 +171,7 @@ export async function getConversationMessagesController(
     const messages = await chatService.getConversationMessages(id, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof messages> = {
@@ -207,6 +211,7 @@ export async function createConversationController(
     const conversation = await chatService.createConversation(parsed.data, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof conversation> = {
@@ -251,6 +256,7 @@ export async function addParticipantController(
       {
         id: req.user.id,
         role: req.user.role,
+        instituteId: req.user.instituteId ?? null,
       }
     );
 
@@ -287,6 +293,7 @@ export async function removeParticipantController(
       {
         id: req.user.id,
         role: req.user.role,
+        instituteId: req.user.instituteId ?? null,
       }
     );
 
@@ -329,6 +336,7 @@ export async function sendMessageController(
     const message = await chatService.sendMessage(conversationId, parsed.data, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof message> = {
@@ -370,6 +378,7 @@ export async function updateMessageController(
     const updated = await chatService.updateMessage(messageId, parsed.data, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof updated> = {
@@ -400,6 +409,7 @@ export async function deleteMessageController(
     const deleted = await chatService.deleteMessage(messageId, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof deleted> = {
@@ -430,6 +440,7 @@ export async function markConversationAsReadController(
     const participant = await chatService.markConversationAsRead(conversationId, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof participant> = {

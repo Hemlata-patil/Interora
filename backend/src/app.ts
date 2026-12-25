@@ -1,9 +1,13 @@
 import express, { Application } from 'express';
 import path from 'path';
+import fs from 'fs';
 import cors from 'cors';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { env } from './config/env';
+import { authenticate } from './middleware/auth.middleware';
+import { assertAdminSameInstituteByStudent } from './utils/instituteScope';
+import prisma from './services/prisma.service';
 import { requestLogger } from './middleware/requestLogger';
 import { notFound } from './middleware/notFound';
 import { errorHandler } from './middleware/errorHandler';
@@ -55,7 +59,57 @@ export function createApp(): Application {
   app.use(requestLogger);
 
   // ── 6. Routes & Static Files ──────────────────────────────────────────────
-  app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
+  // Secure uploaded resumes and attendance photos (require auth + ownership/institute check).
+  // Avatars remain served statically with safe filename checks.
+  app.use('/uploads/avatars', express.static(path.join(process.cwd(), 'uploads', 'avatars')));
+  app.get('/uploads/:subdir(resumes|attendance)/:filename', authenticate, async (req, res, next) => {
+    try {
+      const subdir = req.params.subdir;
+      const filename = path.basename(String(req.params.filename || ''));
+      if (!filename || filename.includes('..') || filename !== req.params.filename) {
+        return res.status(400).json({ success: false, message: 'Invalid file path.' });
+      }
+      const user = req.user;
+      if (!user) {
+        return res.status(401).json({ success: false, message: 'Authentication required.' });
+      }
+      const match = filename.match(/^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})_/i);
+      if (!match) {
+        return res.status(403).json({ success: false, message: 'Access denied.' });
+      }
+      const ownerId = match[1];
+      let allowed = ownerId === user.id;
+      if (!allowed && user.role === 'admin') {
+        await assertAdminSameInstituteByStudent(user, ownerId, 'Access denied. File belongs to a different institute.');
+        allowed = true;
+      } else if (!allowed && user.role === 'faculty') {
+        const mapping = await prisma.facultyStudentAssignment.findUnique({
+          where: { facultyId_studentId: { facultyId: user.id, studentId: ownerId } },
+          select: { studentId: true },
+        });
+        allowed = Boolean(mapping);
+      } else if (!allowed && (user.role === 'company' || user.role === 'mentor')) {
+        const assign = await prisma.internshipAssignment.findFirst({
+          where:
+            user.role === 'company'
+              ? { companyId: user.id, studentId: ownerId }
+              : { industryMentorId: user.id, studentId: ownerId },
+          select: { id: true },
+        });
+        allowed = Boolean(assign);
+      }
+      if (!allowed) {
+        return res.status(403).json({ success: false, message: 'Access denied.' });
+      }
+      const filePath = path.join(process.cwd(), 'uploads', String(subdir), filename);
+      if (!fs.existsSync(filePath)) {
+        return res.status(404).json({ success: false, message: 'File not found.' });
+      }
+      return res.sendFile(filePath);
+    } catch (err) {
+      return next(err);
+    }
+  });
   app.use('/', rootRouter);       // GET /
   app.use('/api', apiRouter);     // GET /api/health, future /api/* routes
 

@@ -1,9 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { PageHeader, Card, Badge, Button } from '@/components';
-import { mockInternships } from './data/mockInternships';
 import { fetchInternshipPostingByIdBackend } from '@/services/api/backendService';
-import { ArrowLeft, MapPin, Clock, DollarSign, Calendar, Building2, CheckCircle2, Sparkles, Loader2 } from 'lucide-react';
+import { ArrowLeft, Sparkles, Loader2 } from 'lucide-react';
 
 export const InternshipDetailsPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -11,25 +10,24 @@ export const InternshipDetailsPage: React.FC = () => {
 
   const [internship, setInternship] = useState<any | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     if (!id) return;
     setLoading(true);
+    setLoadError(null);
     try {
       const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
-      if (isUuid) {
-        const remote = await fetchInternshipPostingByIdBackend(id);
-        if (remote) {
-          setInternship(remote);
-          return;
-        }
+      if (!isUuid) {
+        setInternship(null);
+        return;
       }
-      const fallback = mockInternships.find((item) => item.id === id);
-      setInternship(fallback || null);
+      const remote = await fetchInternshipPostingByIdBackend(id);
+      setInternship(remote || null);
     } catch (err) {
       console.error('[InternshipDetailsPage] Error loading posting:', err);
-      const fallback = mockInternships.find((item) => item.id === id);
-      setInternship(fallback || null);
+      setLoadError('Unable to load internship details from the backend.');
+      setInternship(null);
     } finally {
       setLoading(false);
     }
@@ -59,10 +57,17 @@ export const InternshipDetailsPage: React.FC = () => {
   if (!internship) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Internship Not Found" description="The requested internship opportunity could not be located." />
+        <PageHeader
+          title={loadError ? 'Unable to Load Internship' : 'Internship Not Found'}
+          description={loadError || 'The requested internship opportunity could not be located.'}
+        />
         <Card>
           <div className="p-8 text-center space-y-4">
-            <p className="text-xs text-slate-500">The listing may have expired or been removed by the host company.</p>
+            <p className="text-xs text-slate-500">
+              {loadError
+                ? 'Please check your connection and try again.'
+                : 'The listing may have expired or been removed by the host company.'}
+            </p>
             <Link to="/student/internships">
               <Button variant="primary" size="sm">
                 <ArrowLeft className="w-4 h-4 mr-2" /> Back to Marketplace

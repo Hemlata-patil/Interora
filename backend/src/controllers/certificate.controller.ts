@@ -138,6 +138,7 @@ export async function listCertificatesController(
     const certificates = await certService.listCertificates(filters, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof certificates> = {
@@ -167,6 +168,7 @@ export async function getCertificateByIdController(
     const certificate = await certService.getCertificateById(id, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof certificate> = {
@@ -206,6 +208,7 @@ export async function issueCertificateController(
     const certificate = await certService.issueCertificate(parsed.data, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof certificate> = {
@@ -247,6 +250,7 @@ export async function updateCertificateController(
     const certificate = await certService.updateCertificate(id, parsed.data, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof certificate> = {
@@ -288,6 +292,7 @@ export async function revokeCertificateController(
     const certificate = await certService.revokeCertificate(id, parsed.data, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof certificate> = {
@@ -353,6 +358,7 @@ export async function listCertificateVerificationLogsController(
     const logs = await certService.listCertificateVerificationLogs(id, {
       id: req.user.id,
       role: req.user.role,
+      instituteId: req.user.instituteId ?? null,
     });
 
     const body: ApiSuccess<typeof logs> = {
