@@ -367,8 +367,8 @@ export function buildStudentProfileLikeFromUser(
     dbSkills && dbSkills.length > 0
       ? dbSkills
       : Array.isArray(extended.skills) && extended.skills.length > 0
-      ? extended.skills
-      : [];
+        ? extended.skills
+        : [];
 
   return {
     fullName: pickNonEmpty(user.fullName, extended.fullName),
